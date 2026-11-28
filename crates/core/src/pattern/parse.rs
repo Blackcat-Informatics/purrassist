@@ -698,10 +698,6 @@ impl Parser<'_> {
             Ok(inner)
         }
     }
-    #[expect(
-        clippy::unwrap_in_result,
-        reason = "INVARIANT: the control-escape letter is ASCII and fits u8; enforced by the char::is_ascii_alphabetic filter on the letter"
-    )]
     fn escape(&mut self, in_class: bool) -> Result<Parsed, OwnedPatternCompileError> {
         let escape_start = self.position - 1;
         match self.next()? {
@@ -774,10 +770,10 @@ impl Parser<'_> {
                 let Some(letter) = self.next()?.filter(char::is_ascii_alphabetic) else {
                     return self.fail("control escape requires an ASCII letter");
                 };
-                literal(
-                    char::from(u8::try_from(u32::from(letter)).expect("ASCII letter") % 32),
-                    self.governor,
-                )
+                let Ok(byte) = u8::try_from(u32::from(letter)) else {
+                    return self.fail("control escape requires an ASCII letter");
+                };
+                literal(char::from(byte % 32), self.governor)
             }
             Some(character) if identity_escape_allowed(character) => {
                 literal(character, self.governor)

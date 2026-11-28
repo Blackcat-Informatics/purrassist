@@ -55,7 +55,7 @@ impl<'a> Frame<'a> {
 
     #[expect(
         clippy::unwrap_in_result,
-        reason = "INVARIANT: a member's value phase follows its key phase at the same index of an immutable node; enforced by the Phase::Object key branch that precedes Phase::Value"
+        reason = "INVARIANT: a member's value phase follows its key phase at the same index of an immutable node; enforced by the Value::Object arm of the Phase::Item branch, which moves the frame to Colon and then Value, and by emit_frames, which passes the same fields on every call"
     )]
     fn next_event(&mut self, fields: Option<&'a [JsonField<'a>]>) -> Option<Event<'a>> {
         let token = match self.phase {
