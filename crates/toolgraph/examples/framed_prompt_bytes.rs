@@ -69,7 +69,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let exact = u64::try_from(expected.len())?;
     let output = input
         .assemble_bytes(exact, &mut Governor::new(Budget::default()))
-        .expect("the exact prepared byte ceiling fits");
+        .map_err(|error| error.to_string())?;
     assert_eq!(output.text, expected);
     assert_eq!(output.exact_bytes, exact);
     assert_eq!(output.input, input);
@@ -105,7 +105,7 @@ fn token_admission(
     input: FramedPrompt<'_>,
     expected: &str,
     exact: u64,
-) -> Result<(), core::num::TryFromIntError> {
+) -> Result<(), Box<dyn std::error::Error>> {
     // Token admission sees these same wire bytes, including every framing byte.
     let token_limit = u64::try_from(expected.chars().count())?;
     assert!(
@@ -120,7 +120,7 @@ fn token_admission(
             PromptTokenAccounting::Exact(&encoding),
             &mut Governor::new(Budget::default()),
         )
-        .expect("exact scalar count fits independently of UTF-8 bytes");
+        .map_err(|error| error.to_string())?;
     assert_eq!(counted.bytes().text, expected);
     assert_eq!(counted.measurement().tokens, token_limit);
     let byte_refusal = input

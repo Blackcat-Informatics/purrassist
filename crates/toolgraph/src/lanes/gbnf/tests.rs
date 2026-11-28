@@ -348,9 +348,15 @@ fn compile(schema: &str) -> (String, Vec<String>) {
     try_compile(schema).expect("schema lowers")
 }
 
+// Schema literals in this module are fixed JSON; a parse failure is a fixture defect, so it
+// panics here rather than through the `GbnfError` that `try_compile` reports to its callers.
+fn parsed(schema: &str, governor: &mut Governor) -> json::Node {
+    json::parse_with(schema, governor).expect("schema literal is JSON")
+}
+
 fn try_compile(schema: &str) -> Result<(String, Vec<String>), GbnfError> {
     let mut governor = Governor::new(Effort::Deep.budget());
-    let node = json::parse_with(schema, &mut governor).expect("schema JSON");
+    let node = parsed(schema, &mut governor);
     let mut builder = Builder::new("t");
     let text = builder.grammar(&node, &mut governor)?;
     Ok((text, builder.omitted))
