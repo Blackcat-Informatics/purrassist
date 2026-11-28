@@ -209,8 +209,9 @@ impl ContextManagement {
         let projection = FieldMask::parse_governed(text(fields[0], FIELDS[0], governor)?, governor)
             .map_err(projection_error)?;
         let maximum = quantity(fields[1], FIELDS[1], governor)?;
-        let output_limit =
-            OutputByteLimit::new(maximum).map_err(|_| ContextCodecError::Quantity(FIELDS[1]))?;
+        let output_limit = OutputByteLimit::new(maximum)
+            .ok()
+            .ok_or_else(|| ContextCodecError::Quantity(FIELDS[1]))?;
         if !equal(
             text(fields[2], FIELDS[2], governor)?,
             "exact-bytes",
@@ -432,7 +433,9 @@ fn quantity(
         IntegerReading::Exact {
             negative: false,
             magnitude,
-        } => u64::try_from(magnitude).map_err(|_| ContextCodecError::Quantity(field)),
+        } => u64::try_from(magnitude)
+            .ok()
+            .ok_or(ContextCodecError::Quantity(field)),
         _ => Err(ContextCodecError::Quantity(field)),
     }
 }

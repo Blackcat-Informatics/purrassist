@@ -147,7 +147,8 @@ impl MatchArena {
             return Ok(*id);
         }
         let id = u32::try_from(self.items.len())
-            .map_err(|_| governor.stop_resource(Resource::ScratchBytes))?;
+            .ok()
+            .ok_or_else(|| governor.stop_resource(Resource::ScratchBytes))?;
         if metered {
             map_work(self.index.len(), true, governor)?;
         }
@@ -265,15 +266,17 @@ fn intern_class(
         )?;
         if class.values == intervals {
             return u32::try_from(index)
-                .map_err(|_| StopReason::BudgetExceeded(Resource::ScratchBytes));
+                .ok()
+                .ok_or(StopReason::BudgetExceeded(Resource::ScratchBytes));
         }
     }
     governor.charge(
         Resource::Work,
         u64::try_from(intervals.len()).unwrap_or(u64::MAX),
     )?;
-    let index =
-        u32::try_from(classes.len()).map_err(|_| governor.stop_resource(Resource::ScratchBytes))?;
+    let index = u32::try_from(classes.len())
+        .ok()
+        .ok_or_else(|| governor.stop_resource(Resource::ScratchBytes))?;
     let mut copied = ScratchVec::new(governor);
     copied.extend(intervals.iter().copied())?;
     classes.push(Buffer::from_scratch(copied, governor))?;
@@ -333,7 +336,8 @@ fn translate<A: Arena>(
                 None => 0,
             };
             let min = u64::try_from(repetition.min)
-                .map_err(|_| governor.stop_resource(Resource::Work))?;
+                .ok()
+                .ok_or_else(|| governor.stop_resource(Resource::Work))?;
             arena.intern(
                 Term::Repeat(inner, min, max_code, repetition.greedy),
                 governor,

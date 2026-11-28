@@ -844,7 +844,8 @@ impl IncrementalRecovery {
         self.utf8.need = 0;
         let start = self.utf8.start;
         let text = core::str::from_utf8(&self.utf8.bytes[..usize::from(self.utf8.have)])
-            .map_err(|_| invalid_utf8(start - self.base))?;
+            .ok()
+            .ok_or_else(|| invalid_utf8(start - self.base))?;
         Ok(text.chars().next().map(|character| (character, start)))
     }
 

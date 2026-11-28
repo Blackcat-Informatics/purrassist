@@ -745,7 +745,8 @@ impl<'s> Gen<'s, '_> {
         for base_char in ['a', 'b', '0', '_'] {
             let mut text = ScratchString::new(self.governor);
             let minimum = usize::try_from(req.min_length)
-                .map_err(|_| self.governor.stop_resource(Resource::ScratchBytes))?;
+                .ok()
+                .ok_or_else(|| self.governor.stop_resource(Resource::ScratchBytes))?;
             text.reserve(minimum)?;
             for _ in 0..req.min_length {
                 reference::work(self.governor, 1)?;

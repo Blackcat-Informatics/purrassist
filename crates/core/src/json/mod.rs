@@ -163,7 +163,8 @@ fn reserve_one<T: ScratchCharge>(
         governor.charge(Resource::ScratchBytes, charged)?;
         values
             .try_reserve_exact(capacity - values.len())
-            .map_err(|_| StopReason::BudgetExceeded(Resource::ScratchBytes))?;
+            .ok()
+            .ok_or(StopReason::BudgetExceeded(Resource::ScratchBytes))?;
         return Ok(charged);
     }
     Ok(0)
@@ -184,7 +185,8 @@ fn push_char(
         governor.charge(Resource::ScratchBytes, charged)?;
         output
             .try_reserve_exact(capacity - output.len())
-            .map_err(|_| StopReason::BudgetExceeded(Resource::ScratchBytes))?;
+            .ok()
+            .ok_or(StopReason::BudgetExceeded(Resource::ScratchBytes))?;
     }
     output.push(character);
     Ok(charged)
