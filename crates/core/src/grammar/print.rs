@@ -492,20 +492,39 @@ fn unsupported_governed(
         Err(reason) => ScratchPrintError::Resource(reason),
     }
 }
+#[expect(
+    clippy::unwrap_in_result,
+    reason = "INVARIANT: remaining[..valid] is valid UTF-8 because Utf8Error::valid_up_to reports the validated prefix length; enforced by the standard library's from_utf8 contract"
+)]
 fn lossy_text(bytes: &[u8], governor: &mut Governor) -> Result<ScratchString, ScratchPrintError> {
-    // Cover decoder lookahead, copies, three-byte replacements and loop
-    // control before any decoding or allocation.
+    // Cover decoder lookahead, prefix revalidation, copies, three-byte
+    // replacements and loop control before any decoding or allocation.
     let work = size(bytes.len())
         .checked_mul(12)
         .and_then(|work| work.checked_add(1))
         .ok_or_else(|| governor.stop_resource(Resource::Work))?;
     governor.charge(Resource::Work, work)?;
     let mut output = ScratchString::new(governor);
-    for chunk in bytes.utf8_chunks() {
+    let mut remaining = bytes;
+    while !remaining.is_empty() {
         governor.check()?;
-        output.push_str(chunk.valid())?;
-        if !chunk.invalid().is_empty() {
-            output.push('\u{fffd}')?;
+        match core::str::from_utf8(remaining) {
+            Ok(text) => {
+                output.push_str(text)?;
+                break;
+            }
+            Err(error) => {
+                let valid = error.valid_up_to();
+                // The standard decoder establishes this prefix's UTF-8 validity.
+                let prefix =
+                    core::str::from_utf8(&remaining[..valid]).expect("validated UTF-8 prefix");
+                output.push_str(prefix)?;
+                output.push('\u{fffd}')?;
+                match error.error_len() {
+                    Some(length) => remaining = &remaining[valid + length..],
+                    None => break,
+                }
+            }
         }
     }
     Ok(output)
