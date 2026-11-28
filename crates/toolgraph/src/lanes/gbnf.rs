@@ -789,7 +789,7 @@ impl<'a> Builder<'a> {
             .filter(|&cells| cells < u64::from(u32::MAX))
             .and_then(|cells| u32::try_from(cells).ok())
             .ok_or_else(too_large)? as usize;
-        let layers = usize::try_from(layers).map_err(|_| too_large())?;
+        let layers = usize::try_from(layers).ok().ok_or_else(too_large)?;
         if !counts.unrestricted() {
             let rules = cells.checked_add(1).ok_or_else(too_large)?;
             governor
@@ -809,7 +809,10 @@ impl<'a> Builder<'a> {
         let mut slots = Vec::new();
         slots
             .try_reserve_exact(cells)
-            .map_err(|_| GbnfError::Resource(StopReason::BudgetExceeded(Resource::ScratchBytes)))?;
+            .ok()
+            .ok_or(GbnfError::Resource(StopReason::BudgetExceeded(
+                Resource::ScratchBytes,
+            )))?;
         slots.resize(cells, None);
         for layer in (0..layers).rev() {
             let start = layer * width;
@@ -1067,7 +1070,10 @@ impl<'a> Builder<'a> {
             IntegerReading::Exact {
                 negative: false,
                 magnitude,
-            } => u64::try_from(magnitude).map(Some).map_err(|_| too_large()),
+            } => u64::try_from(magnitude)
+                .map(Some)
+                .ok()
+                .ok_or_else(too_large),
             IntegerReading::OutOfRange if !number.as_str().starts_with('-') => Err(too_large()),
             _ => Err(invalid()),
         }
@@ -1164,10 +1170,16 @@ impl<'a> Builder<'a> {
             .map_err(GbnfError::Resource)?;
         self.rules
             .try_reserve_exact(rule_space)
-            .map_err(|_| GbnfError::Resource(StopReason::BudgetExceeded(Resource::ScratchBytes)))?;
+            .ok()
+            .ok_or(GbnfError::Resource(StopReason::BudgetExceeded(
+                Resource::ScratchBytes,
+            )))?;
         self.count_storage
             .try_reserve_exact(lease_space)
-            .map_err(|_| GbnfError::Resource(StopReason::BudgetExceeded(Resource::ScratchBytes)))?;
+            .ok()
+            .ok_or(GbnfError::Resource(StopReason::BudgetExceeded(
+                Resource::ScratchBytes,
+            )))?;
         self.count_storage.push(owned);
         Ok(())
     }

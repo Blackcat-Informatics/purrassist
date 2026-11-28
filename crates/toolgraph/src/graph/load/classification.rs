@@ -114,8 +114,9 @@ impl Doc<'_> {
         let mut memory = Memory::new(&mut account);
         let storage_error = |cause| control::storage_stop(governor, &rejection, &cause);
         let term_count = locations.view.term_count();
-        let count =
-            usize::try_from(term_count).map_err(|_| storage_error(StorageError::SizeOverflow))?;
+        let count = usize::try_from(term_count)
+            .ok()
+            .ok_or_else(|| storage_error(StorageError::SizeOverflow))?;
         let mut nodes = Nodes {
             by_id: Vec::new(),
             roles: Vec::new(),

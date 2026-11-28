@@ -339,7 +339,8 @@ fn validate_basis(
             .charge(Resource::Work, 1)
             .map_err(PromptTokenFailure::Resource)?;
         let bytes = u64::try_from(text.len())
-            .map_err(|_| PromptTokenFailure::Bytes(PromptByteFailure::LengthOverflow))?;
+            .ok()
+            .ok_or(PromptTokenFailure::Bytes(PromptByteFailure::LengthOverflow))?;
         governor
             .charge(Resource::InputBytes, bytes)
             .map_err(PromptTokenFailure::Resource)?;
@@ -386,7 +387,9 @@ mod tests {
             configuration: "identity/no-special-tokens",
             action: |bytes, governor| {
                 governor.charge(Resource::Work, u64::try_from(bytes.len()).unwrap() * 2)?;
-                let text = core::str::from_utf8(bytes).map_err(|_| TokenCountError::Unavailable)?;
+                let text = core::str::from_utf8(bytes)
+                    .ok()
+                    .ok_or(TokenCountError::Unavailable)?;
                 Ok(u64::try_from(text.chars().count()).unwrap())
             },
         }
