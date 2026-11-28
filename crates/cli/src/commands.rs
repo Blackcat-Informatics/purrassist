@@ -243,10 +243,9 @@ fn recover_tool_calls(args: &[String]) -> Result<u8, String> {
             "--emit" => single("emit", string(value), &mut options)?,
             "--ids-prefix" if ids_prefix.is_none() => ids_prefix = Some(value),
             "--ids-start" if ids_start.is_none() => {
-                ids_start =
-                    Some(value.parse::<u64>().map_err(|_| {
-                        format!("--ids-start {value:?} is not a non-negative integer")
-                    })?);
+                ids_start = Some(value.parse::<u64>().map_err(|error| {
+                    format!("--ids-start {value:?} is not a non-negative integer: {error}")
+                })?);
             }
             "--effort" => single(
                 "effort",
