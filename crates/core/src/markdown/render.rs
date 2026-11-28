@@ -224,6 +224,10 @@ impl Renderer<'_> {
         }
         Ok(())
     }
+    #[expect(
+        clippy::unwrap_in_result,
+        reason = "INVARIANT: `output` is a String and String's fmt::Write never fails; enforced by the standard library implementation"
+    )]
     fn block(
         &mut self,
         block: &Block,
@@ -321,6 +325,10 @@ impl Renderer<'_> {
         inline::escape(&body, &mut self.output);
         self.output.push_str("</code></pre>\n");
     }
+    #[expect(
+        clippy::unwrap_in_result,
+        reason = "INVARIANT: `output` is a String and String's fmt::Write never fails; enforced by the standard library implementation"
+    )]
     fn list(&mut self, blocks: &[Block], start: usize, depth: u32) -> Result<usize, StopReason> {
         let marker = self.marker(&blocks[start]);
         let mut end = start + 1;
@@ -472,6 +480,10 @@ impl Renderer<'_> {
         self.output.push_str("</table>\n");
         Ok(())
     }
+    #[expect(
+        clippy::unwrap_in_result,
+        reason = "INVARIANT: `output` is a String and String's fmt::Write never fails; enforced by the standard library implementation"
+    )]
     fn cells(
         &mut self,
         cells: &[String],

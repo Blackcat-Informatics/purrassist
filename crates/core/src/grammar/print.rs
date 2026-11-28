@@ -382,6 +382,10 @@ impl ScratchPrinted {
         governor.check()?;
         Ok(())
     }
+    #[expect(
+        clippy::unwrap_in_result,
+        reason = "INVARIANT: the bytes are valid UTF-8; enforced by check_utf8 on the preceding line"
+    )]
     pub(crate) fn into_string(self, governor: &mut Governor) -> Result<String, PrintError> {
         self.check_utf8(governor)?;
         Ok(String::from_utf8(self.bytes.into_vec()).expect("validated canonical UTF-8 bytes"))
@@ -489,34 +493,19 @@ fn unsupported_governed(
     }
 }
 fn lossy_text(bytes: &[u8], governor: &mut Governor) -> Result<ScratchString, ScratchPrintError> {
-    // Cover decoder lookahead, prefix revalidation, copies, three-byte
-    // replacements and loop control before any decoding or allocation.
+    // Cover decoder lookahead, copies, three-byte replacements and loop
+    // control before any decoding or allocation.
     let work = size(bytes.len())
         .checked_mul(12)
         .and_then(|work| work.checked_add(1))
         .ok_or_else(|| governor.stop_resource(Resource::Work))?;
     governor.charge(Resource::Work, work)?;
     let mut output = ScratchString::new(governor);
-    let mut remaining = bytes;
-    while !remaining.is_empty() {
+    for chunk in bytes.utf8_chunks() {
         governor.check()?;
-        match core::str::from_utf8(remaining) {
-            Ok(text) => {
-                output.push_str(text)?;
-                break;
-            }
-            Err(error) => {
-                let valid = error.valid_up_to();
-                // The standard decoder establishes this prefix's UTF-8 validity.
-                let prefix =
-                    core::str::from_utf8(&remaining[..valid]).expect("validated UTF-8 prefix");
-                output.push_str(prefix)?;
-                output.push('\u{fffd}')?;
-                match error.error_len() {
-                    Some(length) => remaining = &remaining[valid + length..],
-                    None => break,
-                }
-            }
+        output.push_str(chunk.valid())?;
+        if !chunk.invalid().is_empty() {
+            output.push('\u{fffd}')?;
         }
     }
     Ok(output)

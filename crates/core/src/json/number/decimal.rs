@@ -36,6 +36,10 @@ pub(super) fn magnitude(
     })
 }
 
+#[expect(
+    clippy::unwrap_in_result,
+    reason = "INVARIANT: a borrowed difference of decimal digits lies in 0..=9; enforced by the `value += 10` adjustment on the preceding lines"
+)]
 pub(super) fn add(
     left_negative: bool,
     left: &str,

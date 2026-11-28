@@ -1484,6 +1484,10 @@ fn valid_number(text: ScratchString, governor: &mut Governor) -> Result<OwnedDoc
     })
 }
 /// Keep the established integer-only +/-1 seed heuristic and its exact spelling.
+#[expect(
+    clippy::unwrap_in_result,
+    reason = "INVARIANT: the digit buffer holds only ASCII digits; enforced by the is_ascii_digit check on the input and the digit-only carry updates"
+)]
 fn step_integer(
     text: &str,
     delta: i8,

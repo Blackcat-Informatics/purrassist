@@ -53,6 +53,10 @@ impl<'a> Frame<'a> {
         }
     }
 
+    #[expect(
+        clippy::unwrap_in_result,
+        reason = "INVARIANT: a member's value phase follows its key phase at the same index of an immutable node; enforced by the Phase::Object key branch that precedes Phase::Value"
+    )]
     fn next_event(&mut self, fields: Option<&'a [JsonField<'a>]>) -> Option<Event<'a>> {
         let token = match self.phase {
             Phase::Start => {
@@ -313,6 +317,10 @@ fn token<S: Sink>(token: Token<'_>, sink: &mut S) -> Result<(), S::Error> {
     }
 }
 
+#[expect(
+    clippy::unwrap_in_result,
+    reason = "INVARIANT: escaped control characters are at most U+001F and fit usize; enforced by the `'\\0'..='\\u{1f}'` filter at the top of the scan loop"
+)]
 fn quoted<S: Sink>(input: &str, sink: &mut S) -> Result<(), S::Error> {
     if sink.verbatim_quotes(input)? {
         sink.write("\"")?;

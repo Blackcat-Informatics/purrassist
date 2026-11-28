@@ -595,6 +595,10 @@ fn markup(
 }
 
 /// Every scalar of `node`, in document order, as a leaf under `pointer`.
+#[expect(
+    clippy::unwrap_in_result,
+    reason = "INVARIANT: `pointer` is a String and String's fmt::Write never fails; enforced by the standard library implementation"
+)]
 fn collect(
     node: &Node,
     pointer: &mut String,
