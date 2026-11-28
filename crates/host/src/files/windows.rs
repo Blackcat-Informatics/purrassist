@@ -257,16 +257,16 @@ impl RenameBuffer {
         let header = std::mem::size_of::<FILE_RENAME_INFO>();
         let name_bytes = name.len().saturating_mul(std::mem::size_of::<u16>());
         let file_name_length = u32::try_from(name_bytes)
-            .map_err(|_| Error::Invalid("rename target path too long".into()))?;
+            .map_err(|error| Error::Invalid(format!("rename target path too long: {error}")))?;
         let declared = std::mem::size_of::<u16>(); // `FileName: [u16; 1]` already reserves this much.
         let extra = name_bytes.saturating_sub(declared);
         let size = header
             .checked_add(extra)
             .ok_or_else(|| Error::Invalid("rename target path too long".into()))?;
         let len = u32::try_from(size)
-            .map_err(|_| Error::Invalid("rename target path too long".into()))?;
+            .map_err(|error| Error::Invalid(format!("rename target path too long: {error}")))?;
         let layout = Layout::from_size_align(size, std::mem::align_of::<FILE_RENAME_INFO>())
-            .map_err(|_| Error::Invalid("rename target path too long".into()))?;
+            .map_err(|error| Error::Invalid(format!("rename target path too long: {error}")))?;
         // SAFETY: `layout` has a non-zero size (`FILE_RENAME_INFO` alone is
         // non-zero-sized); allocation failure is checked immediately below.
         let ptr = unsafe { alloc_zeroed(layout) };
