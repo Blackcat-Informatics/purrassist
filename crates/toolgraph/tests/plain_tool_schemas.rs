@@ -332,10 +332,6 @@ fn without_emitter_version(document: &str) -> String {
         .join("\n")
 }
 
-#[expect(
-    clippy::result_large_err,
-    reason = "the consumer exercises the original public compiler error and native cause"
-)]
 // The source shapes and namespaces are fixed fixture text; a failure to build them is a
 // fixture defect, so it panics here rather than through the Result of `numeric_schema`.
 fn numeric_source(
@@ -354,6 +350,10 @@ fn numeric_source(
     (shapes, namespaces().expect("fixture namespaces"))
 }
 
+#[expect(
+    clippy::result_large_err,
+    reason = "the consumer exercises the original public compiler error and native cause"
+)]
 fn numeric_schema(
     datatype: &str,
     constraints: &str,
