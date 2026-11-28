@@ -531,7 +531,8 @@ impl Arena {
         let _metadata = governor.lease_scratch(codec_owner::METADATA_BYTES)?;
         let boxed = governor.lease_scratch(kind.boxed_bytes())?;
         let index = u32::try_from(self.codecs.len())
-            .map_err(|_| governor.stop_resource(Resource::ScratchBytes))?;
+            .ok()
+            .ok_or_else(|| governor.stop_resource(Resource::ScratchBytes))?;
         let state = kind.begin(at, governor)?;
         crate::contract::push_scratch(
             &mut self.codecs,

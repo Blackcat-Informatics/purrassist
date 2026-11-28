@@ -119,7 +119,8 @@ impl Trie {
                         cursor.index = index;
                         cursor.next = build.nodes.len();
                         cursor.id = u32::try_from(cursor.next)
-                            .map_err(|_| governor.stop_resource(Resource::ScratchBytes))?;
+                            .ok()
+                            .ok_or_else(|| governor.stop_resource(Resource::ScratchBytes))?;
                         governor.charge(
                             Resource::Work,
                             size(children.len() - cursor.index + 1) * K_COMPILE,
@@ -471,13 +472,15 @@ impl<O: MatcherOutputs> MatcherBuild<O> {
         governor.charge(Resource::Depth, 1)?;
         governor.charge(Resource::Work, size(literals.len()))?;
         u32::try_from(literals.len())
-            .map_err(|_| governor.stop_resource(Resource::ScratchBytes))?;
+            .ok()
+            .ok_or_else(|| governor.stop_resource(Resource::ScratchBytes))?;
         while cursor.literal < literals.len() {
             cursor.bytes = literals[cursor.literal].as_ref();
             governor.charge(Resource::InputBytes, size(cursor.bytes.len()))?;
             governor.charge(Resource::Work, size(cursor.bytes.len()).saturating_add(1))?;
             u32::try_from(cursor.bytes.len())
-                .map_err(|_| governor.stop_resource(Resource::ScratchBytes))?;
+                .ok()
+                .ok_or_else(|| governor.stop_resource(Resource::ScratchBytes))?;
             cursor.longest = cursor.longest.max(cursor.bytes.len());
             cursor.literal += 1;
         }
@@ -635,7 +638,8 @@ impl MatcherBuild<PriorityOutputs> {
             governor.charge(Resource::Work, 2)?;
             cursor.bytes = literals[cursor.literal].bytes;
             cursor.next_depth = u32::try_from(cursor.bytes.len())
-                .map_err(|_| governor.stop_resource(Resource::ScratchBytes))?;
+                .ok()
+                .ok_or_else(|| governor.stop_resource(Resource::ScratchBytes))?;
             cursor.state = ROOT as usize;
             cursor.position = 0;
             while cursor.position < cursor.bytes.len() {

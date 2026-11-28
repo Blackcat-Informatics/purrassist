@@ -408,7 +408,8 @@ impl Forest {
         lease.retain(); // Now backing this node's permanently retained storage.
         let id = NodeId(
             u32::try_from(self.nodes.len())
-                .map_err(|_| StopReason::BudgetExceeded(Resource::EvidenceEntries))?,
+                .ok()
+                .ok_or(StopReason::BudgetExceeded(Resource::EvidenceEntries))?,
         );
         self.nodes.push(node)?;
         self.index.insert(key, id)?;
