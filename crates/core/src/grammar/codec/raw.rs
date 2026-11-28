@@ -63,26 +63,30 @@ impl Codec for RawCodec {
 mod tests {
     use super::{Codec, CodecContext, CodecEnd, CodecFault, RawCodec};
     use crate::grammar::codec::CodecStep;
-    use crate::{Budget, Governor};
+    use crate::{Budget, Governor, StopReason};
+
+    // The raw codec runs under the default budget for these short fixtures; a stop here is
+    // a fixture defect, so it panics rather than becoming a codec fault in `run`'s Result.
+    fn admitted<T>(result: Result<T, StopReason>) -> T {
+        result.expect("raw codec runs under the default budget")
+    }
 
     fn run(body: &[u8], end: CodecEnd) -> Result<String, CodecFault> {
         let mut governor = Governor::new(Budget::default());
-        let mut codec = RawCodec::begin(0, &mut governor).unwrap();
+        let mut codec = admitted(RawCodec::begin(0, &mut governor));
         for (at, &byte) in body.iter().enumerate() {
-            if let CodecStep::Fault(fault) = codec.feed(byte, at, &mut governor).unwrap() {
+            if let CodecStep::Fault(fault) = admitted(codec.feed(byte, at, &mut governor)) {
                 return Err(fault);
             }
         }
-        codec
-            .finish(
-                body,
-                0..body.len(),
-                end,
-                CodecContext::default(),
-                &mut governor,
-            )
-            .unwrap()
-            .map(|value| value.tree.root.as_str().unwrap().to_owned())
+        admitted(codec.finish(
+            body,
+            0..body.len(),
+            end,
+            CodecContext::default(),
+            &mut governor,
+        ))
+        .map(|value| value.tree.root.as_str().unwrap().to_owned())
     }
 
     #[test]

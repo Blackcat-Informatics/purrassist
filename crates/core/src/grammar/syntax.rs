@@ -298,11 +298,16 @@ impl Lexer<'_> {
                 governor.check()?;
                 self.pos += 1;
             }
-            let mut ident = ScratchString::new(governor);
             // The scan admits ASCII identifier bytes only.
-            ident.push_str(
-                core::str::from_utf8(&self.text[start..self.pos]).expect("ASCII identifier"),
-            )?;
+            let Ok(text) = core::str::from_utf8(&self.text[start..self.pos]) else {
+                return Err(syntax(
+                    start,
+                    format_args!("identifier is not valid UTF-8"),
+                    governor,
+                ));
+            };
+            let mut ident = ScratchString::new(governor);
+            ident.push_str(text)?;
             return Ok((Token::Ident(ident), start));
         }
         match byte {
