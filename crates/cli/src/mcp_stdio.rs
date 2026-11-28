@@ -146,11 +146,19 @@ mod tests {
         bytes: Vec<u8>,
         release: Option<mpsc::Sender<()>>,
     }
+    // The test holds the receiver for the whole run; a failed send is a harness defect, so it
+    // panics here rather than through the io::Result of `write`.
+    fn signal(release: &mpsc::Sender<()>) {
+        release
+            .send(())
+            .expect("the test holds the release receiver");
+    }
+
     impl Write for ReleaseOnWrite {
         fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
             self.bytes.extend_from_slice(bytes);
             if let Some(release) = self.release.take() {
-                release.send(()).unwrap();
+                signal(&release);
             }
             Ok(bytes.len())
         }
