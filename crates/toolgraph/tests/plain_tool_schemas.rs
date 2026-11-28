@@ -332,6 +332,24 @@ fn without_emitter_version(document: &str) -> String {
         .join("\n")
 }
 
+// The source shapes and namespaces are fixed fixture text; a failure to build them is a
+// fixture defect, so it panics here rather than through the Result of `numeric_schema`.
+fn numeric_source(
+    datatype: &str,
+    constraints: &str,
+) -> (
+    purrdf_shapes::shapes::Shapes,
+    purrdf_shapes::json_schema::Namespaces,
+) {
+    let body = format!(
+        "{PREFIXES}ex:Args a sh:NodeShape; sh:targetClass ex:Call; sh:closed true; \
+         sh:property [sh:path ex:number; sh:datatype xsd:{datatype}; \
+         sh:minCount 1; sh:maxCount 1; {constraints}]."
+    );
+    let shapes = purrdf_shapes::engine::parse_shapes(&body, None).expect("numeric source shapes");
+    (shapes, namespaces().expect("fixture namespaces"))
+}
+
 #[expect(
     clippy::result_large_err,
     reason = "the consumer exercises the original public compiler error and native cause"
@@ -340,15 +358,10 @@ fn numeric_schema(
     datatype: &str,
     constraints: &str,
 ) -> Result<purrdf_shapes::json_schema::CompiledSchema, ToolSchemaError> {
-    let body = format!(
-        "{PREFIXES}ex:Args a sh:NodeShape; sh:targetClass ex:Call; sh:closed true; \
-         sh:property [sh:path ex:number; sh:datatype xsd:{datatype}; \
-         sh:minCount 1; sh:maxCount 1; {constraints}]."
-    );
-    let shapes = purrdf_shapes::engine::parse_shapes(&body, None).expect("numeric source shapes");
+    let (shapes, namespaces) = numeric_source(datatype, constraints);
     compile_tool_arguments(
         &shapes,
-        &namespaces().unwrap(),
+        &namespaces,
         &profile("Args", "Call", &["number"]),
         &LIMITS,
     )
