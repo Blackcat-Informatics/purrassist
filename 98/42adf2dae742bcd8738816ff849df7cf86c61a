@@ -1,0 +1,18 @@
+ghprsq source head backlink metadata
+
+parent_hashes: 9842adf2dae742bcd8738816ff849df7cf86c61a
+
+GhpRsq-Schema: 1
+GhpRsq-Merge-Style: structured-squash-head-backlink
+GhpRsq-GitHub-Repo: Blackcat-Informatics/purrassist
+GhpRsq-GitHub-Pull-Request: 317
+GhpRsq-GitHub-PR-URL: https://github.com/Blackcat-Informatics/purrassist/pull/317
+GhpRsq-Base-Ref: main
+GhpRsq-Base-OID: 6a37169b90797ccffca0e87ab9f732ccb5e6b15e
+GhpRsq-Head-Ref: paudley/301-map-err-ignore
+GhpRsq-Head-OID: 9842adf2dae742bcd8738816ff849df7cf86c61a
+GhpRsq-Result-Tree: c36db32f5f36efc16cc1bddb9d96ba0ef0891ddb
+GhpRsq-Result-Commit: 4c09b7480959ba771678284d5c44f7ae6a6387d6
+GhpRsq-Parent-Hashes: 9842adf2dae742bcd8738816ff849df7cf86c61a
+GhpRsq-Squash-Notes-SHA256: 08cf7a7ff621a04b5a5bbcf915f447c499571f01980126143de5cc74ee41cc53
+GhpRsq-Stage-Evidence: none
