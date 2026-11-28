@@ -58,14 +58,15 @@ impl Decimal {
         let (mantissa, exponent) = match text.split_once(['e', 'E']) {
             Some((mantissa, exponent)) => (
                 mantissa,
-                exponent.parse::<i64>().map_err(|_| BoundError::Exponent)?,
+                exponent.parse::<i64>().ok().ok_or(BoundError::Exponent)?,
             ),
             None => (text, 0),
         };
         let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
         let digits = format!("{whole}{fraction}");
         let point = i64::try_from(whole.len())
-            .map_err(|_| BoundError::Exponent)?
+            .ok()
+            .ok_or(BoundError::Exponent)?
             .checked_add(exponent)
             .ok_or(BoundError::Exponent)?;
         // The zeros an exponent spells out are admitted before they are built.
@@ -84,7 +85,7 @@ impl Decimal {
             ),
             Ok(point) => (digits[..point].to_owned(), digits[point..].to_owned()),
             Err(_) => {
-                let lead = usize::try_from(-point).map_err(|_| BoundError::Exponent)?;
+                let lead = usize::try_from(-point).ok().ok_or(BoundError::Exponent)?;
                 (String::new(), format!("{}{digits}", "0".repeat(lead)))
             }
         };

@@ -79,7 +79,8 @@ impl Admission for Storage {
     fn resize(&mut self, live_bytes: usize) -> Result<(), StorageError> {
         let growing = live_bytes >= self.live;
         let delta = u64::try_from(live_bytes.abs_diff(self.live))
-            .map_err(|_| StorageError::SizeOverflow)?;
+            .ok()
+            .ok_or(StorageError::SizeOverflow)?;
         // The meter keeps an exhausted charge (it is sticky) and the governor
         // restores it; any other refusal is kept in the rejection.
         let result = if growing {

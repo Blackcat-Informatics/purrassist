@@ -31,8 +31,12 @@ impl TokenCounter for ScalarEncoding {
             purrassist_core::contract::Resource::Work,
             bytes_len.saturating_mul(2),
         )?;
-        let text = core::str::from_utf8(bytes).map_err(|_| TokenCountError::Unavailable)?;
-        u64::try_from(text.chars().count()).map_err(|_| TokenCountError::Unavailable)
+        let text = core::str::from_utf8(bytes)
+            .ok()
+            .ok_or(TokenCountError::Unavailable)?;
+        u64::try_from(text.chars().count())
+            .ok()
+            .ok_or(TokenCountError::Unavailable)
     }
 }
 
