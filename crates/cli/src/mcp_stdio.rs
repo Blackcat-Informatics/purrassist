@@ -11,6 +11,17 @@ use std::{
     thread::{self, JoinHandle},
 };
 
+// A panic with a message carries it as `&str` or `String`; any other payload has no text.
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
+    if let Some(text) = payload.downcast_ref::<&str>() {
+        text
+    } else if let Some(text) = payload.downcast_ref::<String>() {
+        text.as_str()
+    } else {
+        "non-text panic payload"
+    }
+}
+
 enum Event {
     Frame(String),
     Closed(Result<(), String>),
@@ -125,7 +136,9 @@ fn pump(
                     .take()
                     .ok_or("missing MCP worker")?
                     .join()
-                    .map_err(|_| "MCP worker panicked")?;
+                    .map_err(|payload| {
+                        format!("MCP worker panicked: {}", panic_message(payload.as_ref()))
+                    })?;
                 session.complete(completion)?
             }
             Event::Failed => return Err("MCP tool worker panicked".into()),

@@ -621,7 +621,11 @@ impl Store {
         let relative = orphan
             .path
             .strip_prefix(&self.root)
-            .map_err(|_| Error::Invalid("temporary artifact is outside the store root".into()))?
+            .map_err(|error| {
+                Error::Invalid(format!(
+                    "temporary artifact is outside the store root: {error}"
+                ))
+            })?
             .to_string_lossy()
             .replace('\\', "/");
         let directory = self.journal.join(&orphan.id);

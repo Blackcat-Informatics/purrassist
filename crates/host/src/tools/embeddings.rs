@@ -176,8 +176,10 @@ fn ledger(
         ("id", string(value.id)),
         (
             "score",
-            Node::new(Value::Number(score.parse().map_err(|_| {
-                invalid("cosine score is not a finite binary64 value")
+            Node::new(Value::Number(score.parse().map_err(|error| {
+                invalid(format!(
+                    "cosine score is not a finite binary64 value: {error}"
+                ))
             })?)),
         ),
     ]);
@@ -214,7 +216,7 @@ fn number(node: &Node) -> Result<f64, StopReason> {
     let value: f64 = number
         .as_str()
         .parse()
-        .map_err(|_| invalid("coordinate is outside binary64 range"))?;
+        .map_err(|error| invalid(format!("coordinate is not a binary64 value: {error}")))?;
     if !value.is_finite()
         || value == 0.0
             && number
