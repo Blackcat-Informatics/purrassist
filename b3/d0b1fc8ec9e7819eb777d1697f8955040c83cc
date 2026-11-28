@@ -1,0 +1,18 @@
+ghprsq structured squash audit metadata
+
+parent_hashes: ec16ff310dc86339b6ff383093b96f6a246f5c50
+
+GhpRsq-Schema: 1
+GhpRsq-Merge-Style: structured-squash
+GhpRsq-GitHub-Repo: Blackcat-Informatics/purrassist
+GhpRsq-GitHub-Pull-Request: 315
+GhpRsq-GitHub-PR-URL: https://github.com/Blackcat-Informatics/purrassist/pull/315
+GhpRsq-Base-Ref: main
+GhpRsq-Base-OID: 9e85a50f74bc6b9adc6caee43e0d650972385169
+GhpRsq-Head-Ref: paudley/301-unwrap-core
+GhpRsq-Head-OID: ec16ff310dc86339b6ff383093b96f6a246f5c50
+GhpRsq-Result-Tree: ff13afe3251a319810f061fccb2dbcf16516a44e
+GhpRsq-Result-Commit: b3d0b1fc8ec9e7819eb777d1697f8955040c83cc
+GhpRsq-Parent-Hashes: ec16ff310dc86339b6ff383093b96f6a246f5c50
+GhpRsq-Squash-Notes-SHA256: dcce2225787f8de02759ed7778b022fa3cac8ad67be7e4ab340fd7f45c659254
+GhpRsq-Stage-Evidence: none
