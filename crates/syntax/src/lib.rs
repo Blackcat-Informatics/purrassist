@@ -15,7 +15,7 @@
 //! bound is the *overshoot* discussed in [`ParsedTree::allocation`] and
 //! `docs/RESOURCES.md`. Input admission, progress callbacks, tree traversal, and
 //! candidate counts are all bounded here.
-use purrassist_core::contract::saturating_size as size;
+use purrassist_core::contract::{invalid_input, saturating_size as size};
 use purrassist_core::{
     AssistResult, Budget, Governor, Outcome, Receipt, StopReason,
     contract::{Evidence, Resource, ScratchLease, Validation},
@@ -391,7 +391,7 @@ fn traverse(
             });
             report.valid = false;
         }
-        if let Some((span, rename)) = mismatched_jsx(node, source) {
+        if let Some((span, rename)) = mismatched_jsx(node, source)? {
             governor.charge(Resource::EvidenceEntries, 1)?;
             report.issues.push(SyntaxIssue {
                 span,
@@ -407,7 +407,7 @@ fn traverse(
             governor.charge(Resource::EvidenceEntries, 1)?;
             report.symbols.push(Symbol {
                 kind: node.kind().into(),
-                name: source[name.byte_range()].into(),
+                name: node_text(source, name.byte_range())?.into(),
                 span: node.byte_range(),
                 body: node
                     .child_by_field_name("body")
@@ -431,32 +431,48 @@ type JsxRename = (Range<usize>, Range<usize>);
 fn mismatched_jsx(
     node: tree_sitter::Node<'_>,
     source: &str,
-) -> Option<(Range<usize>, Option<JsxRename>)> {
+) -> Result<Option<(Range<usize>, Option<JsxRename>)>, StopReason> {
     if node.kind() != "jsx_element" {
-        return None;
+        return Ok(None);
     }
-    let opening = node.child_by_field_name("open_tag")?;
-    let closing = node.child_by_field_name("close_tag")?;
+    let (Some(opening), Some(closing)) = (
+        node.child_by_field_name("open_tag"),
+        node.child_by_field_name("close_tag"),
+    ) else {
+        return Ok(None);
+    };
     let opening_name = opening.child_by_field_name("name");
     let closing_name = closing.child_by_field_name("name");
-    let text = |name: tree_sitter::Node<'_>| {
-        source[name.byte_range()]
-            .chars()
-            .filter(|character| !character.is_whitespace())
-    };
     let same = match (opening_name, closing_name) {
         (None, None) => true, // Fragment <>...</>.
-        (Some(left), Some(right)) => text(left).eq(text(right)),
+        (Some(left), Some(right)) => {
+            let left = node_text(source, left.byte_range())?;
+            let right = node_text(source, right.byte_range())?;
+            left.chars()
+                .filter(|character| !character.is_whitespace())
+                .eq(right.chars().filter(|character| !character.is_whitespace()))
+        }
         _ => false,
     };
     if same {
-        return None;
+        return Ok(None);
     }
     let rename = match (opening_name, closing_name) {
         (Some(left), Some(right)) => Some((left.byte_range(), right.byte_range())),
         _ => None, // A fragment mismatched with a named tag has nothing to rename.
     };
-    Some((closing.byte_range(), rename))
+    Ok(Some((closing.byte_range(), rename)))
+}
+
+/// The text of a node's byte range within `text`.
+///
+/// # Errors
+/// Returns `InvalidInput` when the range does not fall on UTF-8 character
+/// boundaries of `text`. Tree-sitter ranges do, so this reports a broken
+/// parse rather than panicking.
+fn node_text(text: &str, range: Range<usize>) -> Result<&str, StopReason> {
+    text.get(range)
+        .ok_or_else(|| invalid_input("syntax node range is not on a UTF-8 character boundary"))
 }
 fn declaration(kind: &str) -> bool {
     matches!(
@@ -664,8 +680,8 @@ fn try_jsx_renames(
     receipt: &mut Receipt,
 ) -> Result<Vec<(AppliedEdit, Evidence)>, StopReason> {
     let (opening_name, closing_name) = rename;
-    let opening_text = applied_text[opening_name.clone()].to_string();
-    let closing_text = applied_text[closing_name.clone()].to_string();
+    let opening_text = node_text(applied_text, opening_name.clone())?.to_string();
+    let closing_text = node_text(applied_text, closing_name.clone())?.to_string();
     let attempts = [
         (
             closing_name.clone(),
