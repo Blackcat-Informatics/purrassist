@@ -41,6 +41,13 @@ const fn input<'a>(
     }
 }
 
+/// The text a span covers; spans are byte ranges on UTF-8 boundaries of their source.
+fn span_text<R: std::slice::SliceIndex<str, Output = str>>(source: &str, span: R) -> &str {
+    source
+        .get(span)
+        .expect("span lies on UTF-8 boundaries of its source")
+}
+
 #[test]
 fn import_occurrences_bind_exact_bytes_preserve_order_and_scope_and_refuse_complete_requirements() {
     let imports = [
@@ -98,7 +105,7 @@ fn import_occurrences_bind_exact_bytes_preserve_order_and_scope_and_refuse_compl
         .filter_map(|span| match span.origin {
             PolicyOrigin::Import { source, dependency } => {
                 assert_eq!(
-                    output.text[span.start..span.end].trim(),
+                    span_text(&output.text, span.start..span.end).trim(),
                     format!(
                         "include <{}>",
                         output.dependencies[dependency].dependency.path

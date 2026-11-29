@@ -83,7 +83,10 @@ impl Decimal {
                 format!("{digits}{}", "0".repeat(point - digits.len())),
                 String::new(),
             ),
-            Ok(point) => (digits[..point].to_owned(), digits[point..].to_owned()),
+            Ok(point) => (
+                digit_slice(&digits, ..point).to_owned(),
+                digit_slice(&digits, point..).to_owned(),
+            ),
             Err(_) => {
                 let lead = usize::try_from(-point).ok().ok_or(BoundError::Exponent)?;
                 (String::new(), format!("{}{digits}", "0".repeat(lead)))
@@ -134,6 +137,17 @@ fn alt(mut expressions: Vec<String>) -> Option<String> {
         1 => expressions.pop(),
         _ => Some(format!("({})", expressions.join(" | "))),
     }
+}
+
+/// The part of an ASCII digit string selected by `range`.
+///
+/// Every caller passes digits read from a validated JSON number (or produced
+/// by `successor` and `predecessor` from such digits) with a range inside the
+/// string, so each offset is a character boundary.
+fn digit_slice<R: std::slice::SliceIndex<str, Output = str>>(digits: &str, range: R) -> &str {
+    digits
+        .get(range)
+        .expect("INVARIANT: digit strings are ASCII and callers pass in-bounds ranges")
 }
 
 fn digits_of(text: &str) -> impl Iterator<Item = u8> + '_ {
@@ -198,7 +212,7 @@ fn same_length_from(text: &str) -> String {
     for (index, &digit) in digits.iter().enumerate() {
         if digit < 9 {
             alternatives.push(sequence(&[
-                lit(&text[..index]),
+                lit(digit_slice(text, ..index)),
                 digit_class(digit + 1, 9),
                 any_digits(digits.len() - index - 1),
             ]));
@@ -216,7 +230,7 @@ fn same_length_to(text: &str, first_nonzero: bool) -> String {
         let floor = u8::from(index == 0 && first_nonzero);
         if digit > floor {
             alternatives.push(sequence(&[
-                lit(&text[..index]),
+                lit(digit_slice(text, ..index)),
                 digit_class(floor, digit - 1),
                 any_digits(digits.len() - index - 1),
             ]));
@@ -281,15 +295,18 @@ fn same_length_range(low: &str, high: &str) -> String {
     }
     let (first, last) = (low.as_bytes()[0] - b'0', high.as_bytes()[0] - b'0');
     if first == last {
-        return sequence(&[lit(&low[..1]), same_length_range(&low[1..], &high[1..])]);
+        return sequence(&[
+            lit(digit_slice(low, ..1)),
+            same_length_range(digit_slice(low, 1..), digit_slice(high, 1..)),
+        ]);
     }
     let rest = low.len() - 1;
     let mut alternatives = vec![sequence(&[
-        lit(&low[..1]),
+        lit(digit_slice(low, ..1)),
         if rest == 0 {
             String::new()
         } else {
-            same_length_from(&low[1..])
+            same_length_from(digit_slice(low, 1..))
         },
     ])];
     if first + 1 < last {
@@ -299,11 +316,11 @@ fn same_length_range(low: &str, high: &str) -> String {
         ]));
     }
     alternatives.push(sequence(&[
-        lit(&high[..1]),
+        lit(digit_slice(high, ..1)),
         if rest == 0 {
             String::new()
         } else {
-            same_length_to(&high[1..], false)
+            same_length_to(digit_slice(high, 1..), false)
         },
     ]));
     alt(alternatives).unwrap_or_default()

@@ -307,11 +307,17 @@ impl AppArmorGlob {
     }
 
     /// Resolve a semantic variable index to its caller-declared name.
+    ///
+    /// # Panics
+    /// Never for a value built by [`AppArmorGlob::parse`], which records each
+    /// declaration range around the name it emitted.
     #[must_use]
     pub fn declaration(&self, index: usize) -> Option<&str> {
-        self.declarations
-            .get(index)
-            .map(|declaration| &self.names[declaration.0.clone()])
+        self.declarations.get(index).map(|declaration| {
+            self.names.get(declaration.0.clone()).expect(
+                "INVARIANT: each declaration range is recorded around one emitted name in `parse`",
+            )
+        })
     }
 
     /// Emit one quoted policy word, preserving the admitted pattern language.
@@ -367,12 +373,18 @@ impl AppArmorGlob {
             governor.charge(Resource::Work, 1)?;
             if let GlobTokenKind::Variable { declaration } = token.kind {
                 let position = positions.as_slice()[declaration];
-                emit(output, &self.source[copied..token.span.start], governor)?;
+                let Some(literal) = self.source.get(copied..token.span.start) else {
+                    return Err(GlobError::Syntax { offset: copied });
+                };
+                emit(output, literal, governor)?;
                 emit(output, bindings[position].path, governor)?;
                 copied = token.span.end;
             }
         }
-        emit(output, &self.source[copied..], governor)?;
+        let Some(tail) = self.source.get(copied..) else {
+            return Err(GlobError::Syntax { offset: copied });
+        };
+        emit(output, tail, governor)?;
         finish_policy_word(output, governor)
     }
     /// Shared exact binding validation/indexing for printing and byte lowering.
@@ -399,7 +411,12 @@ impl AppArmorGlob {
             }
             let mut declaration = None;
             for (candidate, retained) in self.declarations.iter().enumerate() {
-                let name = &self.names[retained.0.clone()];
+                let Some(name) = self.names.get(retained.0.clone()) else {
+                    return Err(GlobError::Declaration {
+                        index: candidate,
+                        offset: 0,
+                    });
+                };
                 compare_work(binding.name, name, governor)?;
                 if binding.name == name {
                     declaration = Some(candidate);
@@ -732,7 +749,9 @@ impl Parser<'_, '_> {
                 _ => return Err(GlobError::Syntax { offset: self.at }),
             }
         }
-        let name = &self.input[name_start..self.at];
+        let Some(name) = self.input.get(name_start..self.at) else {
+            return Err(GlobError::Syntax { offset: name_start });
+        };
         self.governor
             .charge(Resource::Work, size(name.len()).saturating_add(1))?;
         if let Some(offset) = invalid_name(name) {
