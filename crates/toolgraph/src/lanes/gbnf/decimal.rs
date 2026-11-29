@@ -147,7 +147,9 @@ fn alt(mut expressions: Vec<String>) -> Option<String> {
 fn digit_slice<R: std::slice::SliceIndex<str, Output = str>>(digits: &str, range: R) -> &str {
     digits
         .get(range)
-        .expect("INVARIANT: digit strings are ASCII and callers pass in-bounds ranges")
+        .expect(
+            "INVARIANT: digit strings are ASCII (a Number spelling checked by json::number validate in purrassist-core, or a successor/predecessor of one) and every range is in bounds (each caller takes offsets from that string)",
+        )
 }
 
 fn digits_of(text: &str) -> impl Iterator<Item = u8> + '_ {
