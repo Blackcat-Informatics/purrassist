@@ -75,7 +75,10 @@ pub fn locate_governed(
         // Include overlapping occurrences; match_indices alone omits them.
         for (position, _) in source.char_indices() {
             governor.check()?;
-            if source[position..].starts_with(needle) {
+            let tail = source
+                .get(position..)
+                .expect("char_indices yields positions on char boundaries");
+            if tail.starts_with(needle) {
                 governor.charge(Resource::Candidates, 1)?;
                 governor.charge(
                     Resource::ScratchBytes,
