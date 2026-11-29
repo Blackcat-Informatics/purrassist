@@ -533,23 +533,21 @@ pub(crate) fn std_default_hasher(package: &str, file: &str, parsed: &syn::File) 
 /// `{…:02x}` or `{…:02X}` placeholder, `{{` escapes skipped.
 fn has_pair_spec(format: &str) -> bool {
     let mut rest = format;
-    while let Some(open) = rest.find('{') {
-        rest = &rest[open + 1..];
-        if let Some(escaped) = rest.strip_prefix('{') {
+    while let Some((_, after_open)) = rest.split_once('{') {
+        if let Some(escaped) = after_open.strip_prefix('{') {
             rest = escaped;
             continue;
         }
-        let Some(close) = rest.find('}') else {
+        let Some((placeholder, after_close)) = after_open.split_once('}') else {
             return false;
         };
-        let placeholder = &rest[..close];
         if placeholder
             .split_once(':')
             .is_some_and(|(_, spec)| spec == "02x" || spec == "02X")
         {
             return true;
         }
-        rest = &rest[close + 1..];
+        rest = after_close;
     }
     false
 }

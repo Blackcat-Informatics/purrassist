@@ -525,7 +525,8 @@ mod tests {
         // The digits are rendered, not spelt, so this file holds no table.
         let lower = crate::hex::encode(&[0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef]);
         let upper = lower.to_ascii_uppercase();
-        let near = format!("{}F", &lower[..15]);
+        // `lower` is ASCII hex, so byte 15 is a character boundary.
+        let near = format!("{}F", lower.get(..15).expect("hex text is ASCII"));
         for (source, expected) in [
             (format!("b\"{lower}\""), Some(HEX_LOWER)),
             (format!("\"{upper}\""), Some(HEX_UPPER)),
