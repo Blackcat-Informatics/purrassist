@@ -42,6 +42,12 @@ pub fn locate(
 /// governor's effective limits and cumulative usage. Completed plans remain
 /// proposals and perform no filesystem effects.
 ///
+/// # Panics
+///
+/// The only panic site is the scan's `expect`, and it cannot fail. The scan
+/// reads `source` only at positions that `char_indices` yields, which are
+/// char boundaries, so no input reaches the panic.
+///
 /// ```
 /// use purrassist_core::{Budget, Governor, Outcome, StopReason, edits};
 /// let mut governor = Governor::new(Budget::default());
