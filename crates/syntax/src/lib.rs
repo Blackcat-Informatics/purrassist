@@ -426,12 +426,16 @@ fn traverse(
 /// a rename repair on either side (see [`SyntaxIssue::rename`]).
 type JsxRename = (Range<usize>, Range<usize>);
 
+/// A JSX mismatch: the closing tag's whole range, plus its [`JsxRename`]
+/// when both tags are named.
+type JsxMismatch = (Range<usize>, Option<JsxRename>);
+
 /// The issue span (the closing tag's whole range) plus [`JsxRename`], when
 /// both tags are named.
 fn mismatched_jsx(
     node: tree_sitter::Node<'_>,
     source: &str,
-) -> Result<Option<(Range<usize>, Option<JsxRename>)>, StopReason> {
+) -> Result<Option<JsxMismatch>, StopReason> {
     if node.kind() != "jsx_element" {
         return Ok(None);
     }
