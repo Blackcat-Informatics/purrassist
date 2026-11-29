@@ -13,6 +13,13 @@ use purrassist_toolgraph::{
     UnixPeer, UnixRule, UnixSocketType,
 };
 
+/// The text a span covers; spans are byte ranges on UTF-8 boundaries of their source.
+fn span_text<R: std::slice::SliceIndex<str, Output = str>>(source: &str, span: R) -> &str {
+    source
+        .get(span)
+        .expect("span lies on UTF-8 boundaries of its source")
+}
+
 #[test]
 fn complete_document_is_canonical_and_maps_all_rules_and_defaults() {
     let mut g = Governor::new(Budget::default());
@@ -205,7 +212,7 @@ fn complete_document_is_canonical_and_maps_all_rules_and_defaults() {
                 );
                 for span in &output.spans {
                     assert!(span.start < span.end && span.end <= output.text.len());
-                    let text = &output.text[span.start..span.end];
+                    let text = span_text(&output.text, span.start..span.end);
                     assert!(text.ends_with(",\n"));
                     if span.origin == PolicyOrigin::Baseline(PolicyBaseline::Ssh) {
                         assert!(text.contains("audit deny \"/home/example/.ssh/**\" rwx"));
