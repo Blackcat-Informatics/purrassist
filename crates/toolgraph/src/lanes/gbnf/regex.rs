@@ -259,7 +259,7 @@ fn automaton(pattern: &Pattern, governor: &mut Governor) -> Result<Option<Automa
 
 /// Drop the states that reach no accepting state, merge equivalent states and
 /// number the rest in the order a walk from the start meets them.
-fn minimal<E>(
+pub(super) fn minimal<E>(
     rows: &(impl ExactSizeIterator<Item = (bool, E)> + Clone),
     governor: &mut Governor,
 ) -> Result<Automaton, Failure>

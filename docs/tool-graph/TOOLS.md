@@ -1212,7 +1212,8 @@ Numeric bounds are represented exactly. An integer bound (`minimum`, `maximum`,
 no other. A decimal bound becomes a digit grammar that spells, in plain notation
 without an exponent and without a sign on zero, every finite decimal in the
 interval and no other, compared digit by digit with no rounding. A number
-without a bound keeps the generic number grammar, which includes exponents.
+without a bound or `multipleOf` keeps the generic number grammar, which
+includes exponents.
 
 `minLength` and `maxLength` count Unicode scalar values in a JSON string.
 Quotes framing the string contribute no count. An escaped quote, backslash or
@@ -1249,15 +1250,49 @@ upstream schema compiler omits, the ledger preserves its typed subject and
 names the check for the originating schema. Input losses require
 `validate-input`, and output losses require `validate-output`.
 
-A grammar can state these keywords, and the compiler refuses each by name as
-not yet translated:
+`minProperties` and `maxProperties` constrain the number of emitted object
+members. Required members count toward both bounds. Each optional member may
+appear once in canonical property order. With `N` optional members and a
+remaining maximum of `H` (capped at `N`), the count rules add at most
+`N * H` named rules. Each rule refers to the existing member grammar, so a
+value pattern contributes its own rules once. The governor admits the count
+rules before emission. Invalid or unsatisfiable bounds and bounds beside
+an entire `anyOf` or `oneOf` produce typed refusals at the keyword.
+The pinned `purrdf-shapes` tool-argument compiler emits neither keyword, so
+a tool graph does not reach this translation. [`minProperties` #229](https://github.com/Blackcat-Informatics/purrassist/issues/229)
+· [`maxProperties` #230](https://github.com/Blackcat-Informatics/purrassist/issues/230)
 
-- `minProperties`: not yet translated; filed as `https://github.com/Blackcat-Informatics/purrassist/issues/229`.
-- `maxProperties`: not yet translated; filed as `https://github.com/Blackcat-Informatics/purrassist/issues/230`.
-- `multipleOf`: not yet translated; filed as `https://github.com/Blackcat-Informatics/purrassist/issues/231`.
+`multipleOf` pairs a digit automaton of the numeric interval with a remainder
+counter. The automaton reads the bounds digit by digit without nesting, so a
+bound of any written length compiles when the caller's governor budget covers
+it. Minimization work grows with the square of the bounds' digit count, so a
+bound of hundreds of digits needs a work budget above the effort presets, and
+a smaller budget is a resource stop. Ordinary wide bounds are costly too: an
+`integer` bounded by the signed 64-bit range with `multipleOf: 2` takes about
+830,000 work units, more than the `Exact` and `Quick` presets allow and most of
+the 1,000,000 of `Standard`. For an exact positive divisor `M / 10^s`,
+number grammar states
+track the remainder modulo `M`, the whole-digit phase, and up to `s`
+fractional digits. Further fractional digits may be zero. Missing
+fractional digits are zero-padded for the remainder test. With `S`
+interval states, the product uses at most `S * M * (s + 2)` states and
+twelve digit or punctuation edges per state. Integer grammar uses one
+phase and cancels factors shared by `M` and `10^s` before narrowing
+the modulus. Divisor exponents determine the scale without expanding
+zeros. The product must fit the unsigned 32-bit rule space and the
+governor admits its rows before allocation. Multiples are spelled in plain
+notation without an exponent. An invalid divisor, an interval that holds no
+multiple and a `multipleOf` beside an entire `anyOf` or `oneOf` produce typed
+refusals at the keyword. Scalar enums use exact schema validation to filter
+their members. The pinned `purrdf-shapes` tool-argument compiler does not
+emit `multipleOf`, so a tool graph does not reach this translation.
+[`multipleOf` #231](https://github.com/Blackcat-Informatics/purrassist/issues/231)
 
 `uniqueItems: true` is refused as not expressible by a context-free grammar. An `enum` or `const`
-whose sibling `pattern` or bound leaves no member is refused as unsatisfiable.
+whose sibling `pattern` or bound leaves no member is refused as unsatisfiable. Its members are
+scalars, an array or object member being a typed refusal, so a sibling item or property count
+removes none. A sibling count or `multipleOf` with an invalid value is a typed refusal
+that points at the schema holding it, not at the keyword.
 
 The compact lane's versioned, UTF-8 `CompactSignature` for the example is exactly
 the following two LF-separated lines, ordered by tool name bytes, with one final LF. Signatures are a new
