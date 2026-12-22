@@ -736,6 +736,28 @@ fn a_required_only_count_excludes_unreachable_optional_schemas() {
     );
 }
 
+/// A count beside an `enum` removes no scalar member, and an invalid count
+/// there is a refusal, never silently carried.
+#[test]
+fn counts_beside_scalar_literals_are_validated() {
+    assert_member_cases(
+        r#""enum":[1,"a"],"minItems":2,"minProperties":2,"maxProperties":0"#,
+        &[("1".to_owned(), true), (quoted("a"), true)],
+    );
+    for keywords in [
+        r#""enum":[1],"minProperties":-1"#,
+        r#""const":1,"maxProperties":0.5"#,
+        r#""enum":[1],"minItems":false"#,
+        r#""enum":[1],"multipleOf":0"#,
+    ] {
+        let refused = try_compile(&member_schema(keywords));
+        assert!(
+            matches!(refused, Err(GbnfError::Constraint { .. })),
+            "{keywords}: {refused:?}",
+        );
+    }
+}
+
 /// Members with `multipleOf` keep their remainder rules inside a counted
 /// object, as required and as optional members.
 #[test]

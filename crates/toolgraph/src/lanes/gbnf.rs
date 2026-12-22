@@ -151,7 +151,7 @@ pub enum GbnfError {
         /// The syntax error and its offset in the pattern.
         cause: PatternError,
     },
-    /// The `pattern` or bounds beside an `enum` or `const` are not a valid
+    /// The `pattern`, bounds or counts beside an `enum` or `const` are not a valid
     /// schema, so its members cannot be filtered.
     Constraint {
         /// The tool's name.
@@ -338,8 +338,8 @@ const NULL: u8 = 16;
 const ARRAY: u8 = 32;
 const OBJECT: u8 = 64;
 
-/// The keywords this lane lowers exactly, for the types they apply to.
 const MULTIPLE_OF: &str = "multipleOf";
+/// The keywords this lane lowers exactly, for the types they apply to.
 const CONSTRAINTS: [&str; 6] = [
     "pattern",
     "minimum",
@@ -1037,7 +1037,8 @@ impl<'a> Builder<'a> {
             .transpose()
     }
 
-    /// The sibling `pattern` and bounds of an `enum` or `const` as one schema.
+    /// The sibling `pattern`, bounds and counts of an `enum` or `const` as one
+    /// schema. A count removes no scalar, and compiling it refuses an invalid one.
     fn constraint(
         &self,
         schema: &Node,
@@ -1045,7 +1046,12 @@ impl<'a> Builder<'a> {
         governor: &mut Governor,
     ) -> Result<Option<Schema>, GbnfError> {
         let mut members = Vec::new();
-        for key in CONSTRAINTS.into_iter().chain(STRING_LENGTHS) {
+        for key in CONSTRAINTS
+            .into_iter()
+            .chain(ARRAY_COUNTS)
+            .chain(OBJECT_COUNTS)
+            .chain(STRING_LENGTHS)
+        {
             if let Some(node) = schema.get(key) {
                 let text = node
                     .to_json_governed(governor)

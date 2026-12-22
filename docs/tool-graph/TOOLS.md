@@ -1280,7 +1280,10 @@ emit `multipleOf`, so a tool graph does not reach this translation.
 [`multipleOf` #231](https://github.com/Blackcat-Informatics/purrassist/issues/231)
 
 `uniqueItems: true` is refused as not expressible by a context-free grammar. An `enum` or `const`
-whose sibling `pattern` or bound leaves no member is refused as unsatisfiable.
+whose sibling `pattern` or bound leaves no member is refused as unsatisfiable. Its members are
+scalars, an array or object member being a typed refusal, so a sibling item or property count
+removes none. A sibling count or `multipleOf` with an invalid value is a typed refusal
+that points at the schema holding it, not at the keyword.
 
 The compact lane's versioned, UTF-8 `CompactSignature` for the example is exactly
 the following two LF-separated lines, ordered by tool name bytes, with one final LF. Signatures are a new
