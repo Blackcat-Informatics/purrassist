@@ -717,6 +717,14 @@ fn an_optional_only_object_respects_empty_and_finite_maxima() {
         ],
     );
     assert_member_cases(
+        &format!("{properties},\"minProperties\":1"),
+        &[
+            ("{}".to_owned(), false),
+            (r#"{"b":null}"#.to_owned(), true),
+            (r#"{"a":null,"b":null}"#.to_owned(), true),
+        ],
+    );
+    assert_member_cases(
         &format!("{properties},\"maxProperties\":0"),
         &[("{}".to_owned(), true), (r#"{"b":null}"#.to_owned(), false)],
     );
@@ -734,6 +742,35 @@ fn a_required_only_count_excludes_unreachable_optional_schemas() {
             ("{}".to_owned(), false),
         ],
     );
+}
+
+/// A bound of any written length compiles beside `multipleOf`: the digit
+/// automaton has no nesting for the pattern engine's depth ceiling to meet.
+#[test]
+fn long_bounds_compile_beside_multiple_of() {
+    assert_member_cases(
+        r#""type":"integer","minimum":0,"maximum":1e60,"multipleOf":2"#,
+        &[
+            (format!("1{}", "0".repeat(60)), true),
+            (format!("1{}2", "0".repeat(59)), false),
+            ("7".to_owned(), false),
+            ("-2".to_owned(), false),
+        ],
+    );
+    // Long fractions and the largest double need more than the preset work,
+    // which is a budget the caller can raise, not a structural limit.
+    for keywords in [
+        r#""type":"number","minimum":1e-200,"maximum":1,"multipleOf":0.5"#,
+        r#""type":"number","minimum":0,"maximum":1.7976931348623157e308,"multipleOf":2"#,
+    ] {
+        let node = json::parse(&member_schema(keywords)).expect("schema");
+        let mut governor = Governor::new(Budget {
+            work: 500_000_000,
+            ..Budget::default()
+        });
+        let compiled = Builder::new("t").grammar(&node, &mut governor);
+        assert!(compiled.is_ok(), "{keywords}: {:?}", compiled.err());
+    }
 }
 
 /// A count beside an `enum` removes no scalar member, and an invalid count
@@ -1486,7 +1523,7 @@ fn unique_items_and_an_empty_enum_are_refused_by_name() {
         ),
         (
             r#""enum":[1,2],"minimum":5"#,
-            "no enum member satisfies its pattern or bounds",
+            "no enum member satisfies its pattern, bounds or divisor",
         ),
     ] {
         let refused = try_compile(&member_schema(keywords));
@@ -1526,6 +1563,13 @@ fn integer_multiples_reduce_fractional_divisors_and_intersect_signed_bounds() {
         r#""type":"integer","multipleOf":3e-9000000000"#,
         &[("3".to_owned(), true), ("1".to_owned(), false)],
     );
+    // Trailing zeros and a positive exponent scale the modulus.
+    for (divisor, multiple, other) in [("100", "-300", "150"), ("2e1", "60", "30")] {
+        assert_member_cases(
+            &format!(r#""type":"integer","multipleOf":{divisor}"#),
+            &[(multiple.to_owned(), true), (other.to_owned(), false)],
+        );
+    }
 }
 
 /// A `number` multiple is decided on exact fraction digits, trailing zeros
@@ -1544,6 +1588,16 @@ fn decimal_multiples_preserve_exact_fraction_digits_and_interval_ends() {
             ("0.5".to_owned(), true),
             ("0.75000".to_owned(), true),
             ("1".to_owned(), false),
+        ],
+    );
+    assert_member_cases(
+        r#""type":"number","multipleOf":0.25,"minimum":-2.5,"exclusiveMaximum":-0.25"#,
+        &[
+            ("-2.75".to_owned(), false),
+            ("-2.5".to_owned(), true),
+            ("-0.5".to_owned(), true),
+            ("-0.25".to_owned(), false),
+            ("0".to_owned(), false),
         ],
     );
     assert_member_cases(
@@ -1589,6 +1643,8 @@ fn multiple_of_distinguishes_invalid_empty_and_exhausted_products() {
         r#""type":"number","multipleOf":0"#,
         r#""type":"number","multipleOf":-0.1"#,
         r#""type":"number","multipleOf":false"#,
+        // Ten to the tenth exceeds the 32-bit rule space.
+        r#""type":"number","multipleOf":1e10"#,
         r#""type":"number","minimum":1,"maximum":1,"multipleOf":2"#,
         r#""anyOf":[{"type":"integer"}],"multipleOf":2"#,
     ] {

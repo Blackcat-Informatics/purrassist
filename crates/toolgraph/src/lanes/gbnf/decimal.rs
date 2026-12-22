@@ -20,8 +20,20 @@
 //! present: the relation between an exponent's value and a mantissa's length is
 //! not context-free, and every finite decimal already has a plain spelling, so
 //! the set of values is unchanged and only the spelling is canonical.
+//!
+//! [`automaton`] states the same spellings as a digit automaton, for a caller
+//! that pairs an interval with another counter. It reads the bounds digit by
+//! digit and has no nesting, so a bound of any length costs states, not depth.
 
-use purrassist_core::{Governor, contract::Resource, json::Number};
+use std::{cmp::Ordering, collections::BTreeMap};
+
+use purrassist_core::{
+    Governor,
+    contract::{Resource, saturating_size},
+    json::Number,
+};
+
+use super::regex::{self, Automaton, Failure};
 
 /// An exact decimal: a sign, the integer digits without leading zeros and the
 /// fraction digits without trailing zeros. Zero is never negative.
@@ -625,4 +637,225 @@ pub(super) fn integer(lower: Option<&Bound>, upper: Option<&Bound>) -> Option<St
         }
     }
     alt(alternatives)
+}
+
+/// Where a scan of one spelling stands.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Section {
+    Start,
+    Sign,
+    /// After a leading zero, which admits no further integer digit.
+    Zero,
+    Whole,
+    Point,
+    Fraction,
+}
+
+/// The magnitude read so far against the magnitude of one bound.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Progress {
+    /// The digits compared so far; after the point, the whole part's result too.
+    order: Ordering,
+    /// Digits read in this part, saturating one past the bound's own.
+    length: usize,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Scan {
+    section: Section,
+    negative: bool,
+    nonzero: bool,
+    lower: Progress,
+    upper: Progress,
+}
+
+impl Progress {
+    const START: Self = Self {
+        order: Ordering::Equal,
+        length: 0,
+    };
+
+    fn whole(self, bound: Option<&Bound>, digit: u8) -> Self {
+        let Some(bound) = bound else { return self };
+        let int = bound.value.int.as_bytes();
+        match int.get(self.length) {
+            Some(&held) => Self {
+                order: self.order.then(digit.cmp(&held)),
+                length: self.length + 1,
+            },
+            // A longer integer part is the greater, whatever its digits.
+            None => Self {
+                order: Ordering::Equal,
+                length: int.len() + 1,
+            },
+        }
+    }
+
+    /// The order of the whole part, once no further integer digit can come.
+    fn point(self, bound: Option<&Bound>) -> Self {
+        let Some(bound) = bound else { return self };
+        Self {
+            order: self.length.cmp(&bound.value.int.len()).then(self.order),
+            length: 0,
+        }
+    }
+
+    fn fraction(self, bound: Option<&Bound>, digit: u8) -> Self {
+        let Some(bound) = bound else { return self };
+        let frac = bound.value.frac.as_bytes();
+        let held = frac.get(self.length).copied().unwrap_or(b'0');
+        Self {
+            order: self.order.then(digit.cmp(&held)),
+            length: (self.length + 1).min(frac.len()),
+        }
+    }
+}
+
+impl Scan {
+    const START: Self = Self {
+        section: Section::Start,
+        negative: false,
+        nonzero: false,
+        lower: Progress::START,
+        upper: Progress::START,
+    };
+
+    fn step(
+        mut self,
+        byte: u8,
+        lower: Option<&Bound>,
+        upper: Option<&Bound>,
+        integer: bool,
+    ) -> Option<Self> {
+        match (self.section, byte) {
+            (Section::Start, b'-') => {
+                self.section = Section::Sign;
+                self.negative = true;
+            }
+            (Section::Start | Section::Sign, b'0'..=b'9') => {
+                self.section = if byte == b'0' {
+                    Section::Zero
+                } else {
+                    Section::Whole
+                };
+                self.lower = self.lower.whole(lower, byte);
+                self.upper = self.upper.whole(upper, byte);
+            }
+            (Section::Whole, b'0'..=b'9') => {
+                self.lower = self.lower.whole(lower, byte);
+                self.upper = self.upper.whole(upper, byte);
+            }
+            (Section::Zero | Section::Whole, b'.') if !integer => {
+                self.section = Section::Point;
+                self.lower = self.lower.point(lower);
+                self.upper = self.upper.point(upper);
+            }
+            (Section::Point | Section::Fraction, b'0'..=b'9') => {
+                self.section = Section::Fraction;
+                self.lower = self.lower.fraction(lower, byte);
+                self.upper = self.upper.fraction(upper, byte);
+            }
+            _ => return None,
+        }
+        self.nonzero |= matches!(byte, b'1'..=b'9');
+        Some(self)
+    }
+
+    /// How the value spelled so far orders against `bound`.
+    fn against(self, progress: Progress, bound: &Bound) -> Ordering {
+        if self.negative != bound.value.negative {
+            return if self.negative {
+                Ordering::Less
+            } else {
+                Ordering::Greater
+            };
+        }
+        let magnitude = if matches!(self.section, Section::Zero | Section::Whole) {
+            progress.point(Some(bound))
+        } else {
+            progress
+        };
+        // A bound's fraction ends in a nonzero digit: stopping short is less.
+        let unread = if matches!(self.section, Section::Fraction) {
+            magnitude.length
+        } else {
+            0
+        };
+        let order = magnitude.order.then(if unread < bound.value.frac.len() {
+            Ordering::Less
+        } else {
+            Ordering::Equal
+        });
+        if self.negative {
+            order.reverse()
+        } else {
+            order
+        }
+    }
+
+    fn accepting(self, lower: Option<&Bound>, upper: Option<&Bound>) -> bool {
+        matches!(
+            self.section,
+            Section::Zero | Section::Whole | Section::Fraction
+        ) && (self.nonzero || !self.negative)
+            && lower.is_none_or(|bound| {
+                let order = self.against(self.lower, bound);
+                order.is_gt() || order.is_eq() && !bound.exclusive
+            })
+            && upper.is_none_or(|bound| {
+                let order = self.against(self.upper, bound);
+                order.is_lt() || order.is_eq() && !bound.exclusive
+            })
+    }
+}
+
+/// The digit automaton of the spellings [`integer`] or [`number`] generate
+/// within the bounds.
+pub(super) fn automaton(
+    lower: Option<&Bound>,
+    upper: Option<&Bound>,
+    integer: bool,
+    governor: &mut Governor,
+) -> Result<Automaton, Failure> {
+    let digits = |bound: Option<&Bound>| {
+        bound.map_or(0, |bound| {
+            bound.value.int.len().saturating_add(bound.value.frac.len())
+        })
+    };
+    // Both bounds' positions advance together, so the states grow with the
+    // sum of their lengths: each position holds at most 36 states (a sign,
+    // a zero flag and 9 pairs of orders).
+    let states = saturating_size(digits(lower).saturating_add(digits(upper)))
+        .saturating_add(4)
+        .saturating_mul(40);
+    governor
+        .charge(Resource::Work, states.saturating_mul(32))
+        .map_err(Failure::Resource)?;
+    let _rows = governor
+        .lease_scratch(states.saturating_mul(512))
+        .map_err(Failure::Resource)?;
+    let mut index = BTreeMap::from([(Scan::START, 0)]);
+    let mut scans = vec![Scan::START];
+    let mut rows = Vec::new();
+    while rows.len() < scans.len() {
+        governor.check().map_err(Failure::Resource)?;
+        let scan = scans[rows.len()];
+        let mut edges = Vec::new();
+        for byte in *b"-.0123456789" {
+            if let Some(next) = scan.step(byte, lower, upper, integer) {
+                let target = *index.entry(next).or_insert_with(|| {
+                    scans.push(next);
+                    scans.len() - 1
+                });
+                edges.push((char::from(byte), char::from(byte), target));
+            }
+        }
+        rows.push((scan.accepting(lower, upper), edges));
+    }
+    regex::minimal(
+        &rows
+            .iter()
+            .map(|(accepting, edges)| (*accepting, edges.iter().copied())),
+        governor,
+    )
 }

@@ -757,12 +757,11 @@ closure and render with current `include <abstractions/name>` syntax; an
 uncontrolled host include must not introduce unreviewed permissions.
 
 GBNF lowering reads `CompiledSchema`; required object keys precede optional keys
-in source schema order. It lowers bounded arrays, string bounds, enums, constants,
-integer ranges and alternations. For `oneOf`, overlapping alternatives require a
-ledgered exclusivity post-check. Regex HIR lowering uses `regex-syntax`, with
+in source schema order. It lowers bounded arrays and objects, string bounds,
+enums, constants, numeric ranges, `multipleOf` and alternations. For `oneOf`,
+overlapping alternatives require a ledgered exclusivity post-check. Regex HIR lowering uses `regex-syntax`, with
 explicit Unicode-range and expansion ceilings; unsupported regex constraints
-are ledgered, not erased. Fractional bounds, `multipleOf`, `uniqueItems`,
-cross-field predicates, session binding and ownership remain mandatory checks.
+are ledgered, not erased. `uniqueItems`, cross-field predicates, session binding and ownership remain mandatory checks.
 Family envelopes come from existing `CompiledGrammar` productions. If that API
 cannot expose the needed production, extend the existing core grammar API;
 never add a second handwritten envelope implementation. Prompt declarations

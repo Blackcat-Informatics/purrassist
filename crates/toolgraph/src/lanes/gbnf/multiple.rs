@@ -4,12 +4,15 @@
 //! The decimal interval automaton paired with an exact remainder.
 
 use purrassist_core::{
-    Governor, ScratchString, ScratchVec, StopReason,
+    Governor, ScratchVec, StopReason,
     contract::{Resource, saturating_size as size},
     json::{Node, Value},
 };
 
-use super::regex::{self, Automaton, Failure, Lowered};
+use super::{
+    decimal::{self, Bound},
+    regex::{self, Automaton, Failure},
+};
 
 #[derive(Debug)]
 pub(super) enum Error {
@@ -92,13 +95,14 @@ impl Divisor {
         })
     }
 
-    pub(super) fn lower(self, interval: &str, governor: &mut Governor) -> Result<Automaton, Error> {
-        let source = interval_pattern(interval, governor)?;
-        let Lowered::Automaton(interval) =
-            regex::lower(source.as_str(), governor).map_err(interval_failure)?
-        else {
-            return Err(Error::Interval);
-        };
+    pub(super) fn lower(
+        self,
+        lower: Option<&Bound>,
+        upper: Option<&Bound>,
+        governor: &mut Governor,
+    ) -> Result<Automaton, Error> {
+        let interval =
+            decimal::automaton(lower, upper, self.integer, governor).map_err(interval_failure)?;
         let phases = if self.integer {
             1
         } else {
@@ -237,26 +241,6 @@ fn integer_modulus(
     }
     governor.charge(Resource::Work, size(digits.len()))?;
     read_modulus(digits.iter().copied())
-}
-
-/// Translate only the internal digit-expression alphabet. Decimal bounds
-/// remain the existing emitter's language and are never rounded or rebuilt.
-fn interval_pattern(interval: &str, governor: &mut Governor) -> Result<ScratchString, Error> {
-    governor.charge(Resource::Work, size(interval.len()).saturating_add(2))?;
-    let mut pattern = ScratchString::new(governor);
-    pattern.push_str("^(?:")?;
-    for byte in interval.bytes() {
-        match byte {
-            b' ' | b'"' => {}
-            b'.' => pattern.push_str(r"\.")?,
-            b'0'..=b'9' | b'-' | b'[' | b']' | b'(' | b')' | b'?' | b'*' | b'+' | b'|' => {
-                pattern.push(char::from(byte))?;
-            }
-            _ => return Err(Error::Interval),
-        }
-    }
-    pattern.push_str(")$")?;
-    Ok(pattern)
 }
 
 fn interval_failure(reason: Failure) -> Error {

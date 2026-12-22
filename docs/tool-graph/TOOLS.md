@@ -1212,7 +1212,8 @@ Numeric bounds are represented exactly. An integer bound (`minimum`, `maximum`,
 no other. A decimal bound becomes a digit grammar that spells, in plain notation
 without an exponent and without a sign on zero, every finite decimal in the
 interval and no other, compared digit by digit with no rounding. A number
-without a bound keeps the generic number grammar, which includes exponents.
+without a bound or `multipleOf` keeps the generic number grammar, which
+includes exponents.
 
 `minLength` and `maxLength` count Unicode scalar values in a JSON string.
 Quotes framing the string contribute no count. An escaped quote, backslash or
@@ -1261,8 +1262,13 @@ The pinned `purrdf-shapes` tool-argument compiler emits neither keyword, so
 a tool graph does not reach this translation. [`minProperties` #229](https://github.com/Blackcat-Informatics/purrassist/issues/229)
 · [`maxProperties` #230](https://github.com/Blackcat-Informatics/purrassist/issues/230)
 
-`multipleOf` pairs the numeric interval automaton with a remainder
-counter. For an exact positive divisor `M / 10^s`, number grammar states
+`multipleOf` pairs a digit automaton of the numeric interval with a remainder
+counter. The automaton reads the bounds digit by digit without nesting, so a
+bound of any written length compiles when the caller's governor budget covers
+it. Minimization work grows with the square of the bounds' digit count, so a
+bound of hundreds of digits needs a work budget above the effort presets, and
+a smaller budget is a resource stop. For an exact positive divisor `M / 10^s`,
+number grammar states
 track the remainder modulo `M`, the whole-digit phase, and up to `s`
 fractional digits. Further fractional digits may be zero. Missing
 fractional digits are zero-padded for the remainder test. With `S`

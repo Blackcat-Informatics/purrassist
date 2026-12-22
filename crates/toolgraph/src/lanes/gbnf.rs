@@ -531,7 +531,10 @@ impl<'a> Builder<'a> {
             names.push(literal(&text));
         }
         if names.is_empty() {
-            return Err(self.unsupported(pointer, "no enum member satisfies its pattern or bounds"));
+            return Err(self.unsupported(
+                pointer,
+                "no enum member satisfies its pattern, bounds or divisor",
+            ));
         }
         let mut carried = vec![key, "type"];
         carried.extend(CONSTRAINTS);
@@ -928,7 +931,7 @@ impl<'a> Builder<'a> {
         if let Some(divisor) = divisor {
             let keyword = keyword();
             let automaton = divisor
-                .lower(&body, governor)
+                .lower(lower.as_ref(), upper.as_ref(), governor)
                 .map_err(|cause| self.multiple_error(&keyword, cause))?;
             return self.emit_numeric_automaton(&automaton, &keyword, governor);
         }
@@ -954,7 +957,7 @@ impl<'a> Builder<'a> {
             }
             multiple::Error::Interval => self.unsupported(
                 pointer,
-                "the generated numeric interval cannot compile to a digit automaton",
+                "the numeric interval cannot compile to a digit automaton",
             ),
             multiple::Error::Resource(reason) => GbnfError::Resource(reason),
         }
