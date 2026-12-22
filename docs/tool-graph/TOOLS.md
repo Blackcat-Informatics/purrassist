@@ -1267,7 +1267,10 @@ counter. The automaton reads the bounds digit by digit without nesting, so a
 bound of any written length compiles when the caller's governor budget covers
 it. Minimization work grows with the square of the bounds' digit count, so a
 bound of hundreds of digits needs a work budget above the effort presets, and
-a smaller budget is a resource stop. For an exact positive divisor `M / 10^s`,
+a smaller budget is a resource stop. Ordinary wide bounds are costly too: an
+`integer` bounded by the signed 64-bit range with `multipleOf: 2` takes about
+830,000 work units, more than the `Exact` and `Quick` presets allow and most of
+the 1,000,000 of `Standard`. For an exact positive divisor `M / 10^s`,
 number grammar states
 track the remainder modulo `M`, the whole-digit phase, and up to `s`
 fractional digits. Further fractional digits may be zero. Missing

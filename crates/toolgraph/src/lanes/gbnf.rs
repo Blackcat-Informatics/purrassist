@@ -920,21 +920,23 @@ impl<'a> Builder<'a> {
             self.helpers.number = true;
             return Ok("number".to_owned());
         }
+        let no_value = || self.unsupported(pointer, "numeric bounds that admit no value");
+        // A divisor reads the bounds digit by digit: their text form, which
+        // grows with the square of their length, is never built for it.
+        if let Some(divisor) = divisor {
+            let keyword = keyword();
+            let automaton = divisor
+                .lower(lower.as_ref(), upper.as_ref(), governor)
+                .map_err(|cause| self.multiple_error(&keyword, cause))?
+                .ok_or_else(no_value)?;
+            return self.emit_numeric_automaton(&automaton, &keyword, governor);
+        }
         let body = if integer {
             decimal::integer(lower.as_ref(), upper.as_ref())
         } else {
             decimal::number(lower.as_ref(), upper.as_ref())
         };
-        let Some(body) = body else {
-            return Err(self.unsupported(pointer, "numeric bounds that admit no value"));
-        };
-        if let Some(divisor) = divisor {
-            let keyword = keyword();
-            let automaton = divisor
-                .lower(lower.as_ref(), upper.as_ref(), governor)
-                .map_err(|cause| self.multiple_error(&keyword, cause))?;
-            return self.emit_numeric_automaton(&automaton, &keyword, governor);
-        }
+        let body = body.ok_or_else(no_value)?;
         let slot = self.reserve(if integer {
             "bounded-integer"
         } else {
@@ -955,10 +957,6 @@ impl<'a> Builder<'a> {
             multiple::Error::Empty => {
                 self.unsupported(pointer, "the interval contains no multiple of the divisor")
             }
-            multiple::Error::Interval => self.unsupported(
-                pointer,
-                "the numeric interval cannot compile to a digit automaton",
-            ),
             multiple::Error::Resource(reason) => GbnfError::Resource(reason),
         }
     }

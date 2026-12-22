@@ -18,7 +18,6 @@ use super::{
 pub(super) enum Error {
     InvalidDivisor,
     RuleSpace,
-    Interval,
     Empty,
     Resource(StopReason),
 }
@@ -95,14 +94,19 @@ impl Divisor {
         })
     }
 
+    /// The automaton of the multiples within the bounds, `None` when the
+    /// bounds admit no value at all, and [`Error::Empty`] when they admit
+    /// values but no multiple.
     pub(super) fn lower(
         self,
         lower: Option<&Bound>,
         upper: Option<&Bound>,
         governor: &mut Governor,
-    ) -> Result<Automaton, Error> {
-        let interval =
-            decimal::automaton(lower, upper, self.integer, governor).map_err(interval_failure)?;
+    ) -> Result<Option<Automaton>, Error> {
+        let interval = match decimal::automaton(lower, upper, self.integer, governor) {
+            Err(Failure::Empty) => return Ok(None),
+            interval => interval.map_err(minimal_failure)?,
+        };
         let phases = if self.integer {
             1
         } else {
@@ -175,7 +179,8 @@ impl Divisor {
                 .map(|(accepting, edges)| (*accepting, edges.iter().copied())),
             governor,
         )
-        .map_err(interval_failure)
+        .map(Some)
+        .map_err(minimal_failure)
     }
 
     fn advance(&self, remainder: usize, digit: u8) -> usize {
@@ -243,11 +248,12 @@ fn integer_modulus(
     read_modulus(digits.iter().copied())
 }
 
-fn interval_failure(reason: Failure) -> Error {
+/// Why [`regex::minimal`] failed. It reads no pattern, so it stops only on an
+/// empty language or on the governor.
+fn minimal_failure(reason: Failure) -> Error {
     match reason {
-        Failure::Empty => Error::Empty,
         Failure::Resource(reason) => Error::Resource(reason),
-        _ => Error::Interval,
+        Failure::Empty | Failure::Syntax(_) | Failure::LookaroundLimit => Error::Empty,
     }
 }
 

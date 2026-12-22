@@ -1655,6 +1655,25 @@ fn multiple_of_distinguishes_invalid_empty_and_exhausted_products() {
             "{keywords}: {refused:?}",
         );
     }
+    // Bounds that admit no value are reported as such, not as lacking a multiple.
+    let refused = try_compile(&member_schema(
+        r#""type":"integer","minimum":2,"maximum":1,"multipleOf":2"#,
+    ));
+    assert!(
+        matches!(refused, Err(GbnfError::Unsupported { ref pointer, reason, .. })
+            if pointer == "/properties/v" && reason == "numeric bounds that admit no value"),
+        "{refused:?}",
+    );
+    // A huge bound stops on the budget: its quadratic text form is not built.
+    let huge = json::parse(&member_schema(
+        r#""type":"integer","minimum":0,"exclusiveMaximum":1e10000,"multipleOf":2"#,
+    ))
+    .expect("huge schema");
+    let refused = Builder::new("test").grammar(&huge, &mut Governor::new(Budget::default()));
+    assert!(
+        matches!(refused, Err(GbnfError::Resource(_))),
+        "{refused:?}"
+    );
 
     let ordinary =
         json::parse(&member_schema(r#""type":"integer","multipleOf":2"#)).expect("ordinary schema");
