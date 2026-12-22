@@ -1664,7 +1664,7 @@ fn multiple_of_distinguishes_invalid_empty_and_exhausted_products() {
             if pointer == "/properties/v" && reason == "numeric bounds that admit no value"),
         "{refused:?}",
     );
-    // A huge bound stops on the budget: its quadratic text form is not built.
+    // A huge bound beside a divisor ends as a resource stop.
     let huge = json::parse(&member_schema(
         r#""type":"integer","minimum":0,"exclusiveMaximum":1e10000,"multipleOf":2"#,
     ))
