@@ -1240,12 +1240,28 @@ upstream schema compiler omits, the ledger preserves its source location and
 names the check for the originating schema. Input losses require
 `validate-input`, and output losses require `validate-output`.
 
+`multipleOf` pairs the numeric interval automaton with a remainder
+counter. For an exact positive divisor `M / 10^s`, number grammar states
+track the remainder modulo `M`, the whole-digit phase, and up to `s`
+fractional digits. Further fractional digits may be zero. Missing
+fractional digits are zero-padded for the remainder test. With `S`
+interval states, the product uses at most `S * M * (s + 2)` states and
+twelve digit or punctuation edges per state. Integer grammar uses one
+phase and cancels factors shared by `M` and `10^s` before narrowing
+the modulus. Divisor exponents determine the scale without expanding
+zeros. The product must fit the unsigned 32-bit rule space and the
+governor admits its rows before allocation. An empty interval of multiples
+produces a typed refusal. Scalar enums use exact schema validation
+to filter their members. Bounds beside an entire `anyOf` or `oneOf`
+produce a typed refusal at the keyword. Graph-backed qualification
+requires an upstream plain-schema projection of the divisor.
+[`multipleOf` #231](https://github.com/Blackcat-Informatics/purrassist/issues/231)
+
 A grammar can state these keywords, and the compiler refuses each by name as
 not yet translated:
 
 - `minProperties`: not yet translated; filed as `https://github.com/Blackcat-Informatics/purrassist/issues/229`.
 - `maxProperties`: not yet translated; filed as `https://github.com/Blackcat-Informatics/purrassist/issues/230`.
-- `multipleOf`: not yet translated; filed as `https://github.com/Blackcat-Informatics/purrassist/issues/231`.
 
 `uniqueItems: true` is refused as not expressible by a context-free grammar. An `enum` or `const`
 whose sibling `pattern` or bound leaves no member is refused as unsatisfiable.

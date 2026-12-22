@@ -1333,10 +1333,6 @@ fn untranslated_keywords_and_an_empty_enum_are_refused_by_name() {
             "maxProperties is not yet translated",
         ),
         (
-            r#""type":"integer","multipleOf":2"#,
-            "multipleOf is not yet translated",
-        ),
-        (
             r#""type":"array","items":{"type":"string"},"uniqueItems":true"#,
             "uniqueItems is not expressible by a context-free grammar",
         ),
@@ -1351,6 +1347,121 @@ fn untranslated_keywords_and_an_empty_enum_are_refused_by_name() {
         };
         assert_eq!(found, reason, "{keywords}");
     }
+}
+
+#[test]
+fn integer_multiples_reduce_fractional_divisors_and_intersect_signed_bounds() {
+    assert_member_cases(
+        r#""type":"integer","multipleOf":6e-1,"minimum":-6,"exclusiveMaximum":6"#,
+        &[
+            ("-6".to_owned(), true),
+            ("-3".to_owned(), true),
+            ("-2".to_owned(), false),
+            ("0".to_owned(), true),
+            ("1".to_owned(), false),
+            ("3".to_owned(), true),
+            ("6".to_owned(), false),
+        ],
+    );
+    // The coefficient of 2^-60 is 5^60 and exceeds u128 before cancellation.
+    assert_member_cases(
+        r#""type":"integer","multipleOf":8.67361737988403547205962240695953369140625e-19"#,
+        &[
+            ("-7".to_owned(), true),
+            ("0".to_owned(), true),
+            ("7".to_owned(), true),
+        ],
+    );
+    assert_member_cases(
+        r#""type":"integer","multipleOf":3e-9000000000"#,
+        &[("3".to_owned(), true), ("1".to_owned(), false)],
+    );
+}
+
+#[test]
+fn decimal_multiples_preserve_exact_fraction_digits_and_interval_ends() {
+    assert_member_cases(
+        r#""type":"number","multipleOf":0.25,"exclusiveMinimum":-0.5,"maximum":0.75"#,
+        &[
+            ("-0.5".to_owned(), false),
+            ("-0.25".to_owned(), true),
+            ("0".to_owned(), true),
+            ("0.000".to_owned(), true),
+            ("0.2".to_owned(), false),
+            ("0.2501".to_owned(), false),
+            ("0.5".to_owned(), true),
+            ("0.75000".to_owned(), true),
+            ("1".to_owned(), false),
+        ],
+    );
+    assert_member_cases(
+        r#""type":"number","multipleOf":0.6"#,
+        &[
+            ("3".to_owned(), true),
+            ("1".to_owned(), false),
+            ("1.2".to_owned(), true),
+            ("1.20000".to_owned(), true),
+            ("1.2001".to_owned(), false),
+        ],
+    );
+}
+
+#[test]
+fn scalar_enum_and_type_alternatives_apply_multiple_of_only_to_numbers() {
+    assert_member_cases(
+        r#""enum":[1,2,2.5,2.7,"abc"],"multipleOf":0.5"#,
+        &[
+            ("2.5".to_owned(), true),
+            ("2.7".to_owned(), false),
+            (quoted("abc"), true),
+        ],
+    );
+    assert_member_cases(
+        r#""type":["string","integer"],"pattern":"^abc$","multipleOf":3"#,
+        &[
+            ("3".to_owned(), true),
+            ("2".to_owned(), false),
+            (quoted("abc"), true),
+            (quoted("ab"), false),
+        ],
+    );
+}
+
+#[test]
+fn multiple_of_distinguishes_invalid_empty_and_exhausted_products() {
+    for keywords in [
+        r#""type":"number","multipleOf":0"#,
+        r#""type":"number","multipleOf":-0.1"#,
+        r#""type":"number","multipleOf":false"#,
+        r#""type":"number","minimum":1,"maximum":1,"multipleOf":2"#,
+        r#""anyOf":[{"type":"integer"}],"multipleOf":2"#,
+    ] {
+        let refused = try_compile(&member_schema(keywords));
+        assert!(
+            matches!(refused, Err(GbnfError::Unsupported { ref pointer, .. })
+                if pointer == "/properties/v/multipleOf"),
+            "{keywords}: {refused:?}",
+        );
+    }
+
+    let ordinary =
+        json::parse(&member_schema(r#""type":"integer","multipleOf":2"#)).expect("ordinary schema");
+    let large =
+        json::parse(&member_schema(r#""type":"integer","multipleOf":97"#)).expect("large schema");
+    let mut governor = Governor::new(Budget::default());
+    Builder::new("test")
+        .grammar(&ordinary, &mut governor)
+        .expect("ordinary counter");
+    let mut constrained = Governor::new(Budget {
+        scratch_bytes: governor.usage().peak_scratch_bytes,
+        ..Budget::default()
+    });
+    assert!(matches!(
+        Builder::new("test").grammar(&large, &mut constrained),
+        Err(GbnfError::Resource(StopReason::BudgetExceeded(
+            Resource::ScratchBytes
+        )))
+    ));
 }
 
 // Invariant: a pattern whose automaton has thousands of states ends as a
@@ -1465,7 +1576,6 @@ fn a_quote_a_backslash_and_a_control_character_are_spelled_escaped() {
 #[test]
 fn refused_keywords_are_refused_beside_enum_and_anyof_too() {
     for keywords in [
-        r#""enum":[2],"multipleOf":2"#,
         r#""anyOf":[{"type":"array","items":{"type":"string"}}],"maxItems":2"#,
         r#""anyOf":[{"type":"array","items":{"type":"string"}}],"uniqueItems":true"#,
     ] {

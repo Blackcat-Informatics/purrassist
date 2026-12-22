@@ -84,7 +84,8 @@ impl Decimal {
             ),
             Ok(point) => (digits[..point].to_owned(), digits[point..].to_owned()),
             Err(_) => {
-                let lead = usize::try_from(-point).map_err(|_| BoundError::Exponent)?;
+                let lead =
+                    usize::try_from(point.unsigned_abs()).map_err(|_| BoundError::Exponent)?;
                 (String::new(), format!("{}{digits}", "0".repeat(lead)))
             }
         };

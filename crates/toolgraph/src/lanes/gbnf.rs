@@ -45,6 +45,8 @@
 //! - `minLength` and `maxLength` count Unicode scalar values. The canonical
 //!   spelling of one scalar consumes one count, including an escaped scalar.
 //!   A pattern shares its scalar automaton with a length counter.
+//! - `multipleOf` pairs the numeric interval with a remainder counter over
+//!   exact plain-decimal spellings. Scalar enums use the core schema check.
 //!
 //! # Losses
 //!
@@ -52,7 +54,7 @@
 //! (an open object, or a keyword such as `format` the grammar does not carry)
 //! is omitted from the grammar and recorded on the returned ledger at its schema
 //! pointer, never dropped silently; the mandatory `validate-input` check
-//! enforces it. A property count and `multipleOf` are refused by
+//! enforces it. Property counts are refused by
 //! name as not yet translated, and `uniqueItems: true` as not expressible. A graph's
 //! `sh:pattern` with a back-reference never gets here: the upstream schema
 //! compiler refuses it first, as [`GbnfError::Manifest`]. The back-reference
@@ -128,7 +130,7 @@ pub enum GbnfError {
     /// a `pattern` or bound beside `anyOf` or `oneOf`,
     /// bounds, a pattern or an `enum` that admit no value, an invalid or
     /// oversized count, a `pattern` whose look-around product exceeds its limit, a keyword not yet
-    /// translated (`minProperties`, `maxProperties`, `multipleOf`), or
+    /// translated (`minProperties`, `maxProperties`), or
     /// `uniqueItems: true`, which no context-free grammar states.
     Unsupported {
         /// The tool's name.
@@ -341,12 +343,14 @@ const ARRAY: u8 = 32;
 const OBJECT: u8 = 64;
 
 /// The keywords this lane lowers exactly, for the types they apply to.
-const CONSTRAINTS: [&str; 5] = [
+const MULTIPLE_OF: &str = "multipleOf";
+const CONSTRAINTS: [&str; 6] = [
     "pattern",
     "minimum",
     "maximum",
     "exclusiveMinimum",
     "exclusiveMaximum",
+    MULTIPLE_OF,
 ];
 const ARRAY_COUNTS: [&str; 2] = ["minItems", "maxItems"];
 const STRING_LENGTHS: [&str; 2] = ["minLength", "maxLength"];
@@ -568,6 +572,12 @@ impl<'a> Builder<'a> {
                 ));
             }
         }
+        if schema.get(MULTIPLE_OF).is_some() {
+            return Err(self.unsupported(
+                &format!("{pointer}/{MULTIPLE_OF}"),
+                "a divisibility constraint beside anyOf or oneOf",
+            ));
+        }
         if CONSTRAINTS.iter().any(|name| schema.get(name).is_some()) {
             return Err(
                 self.unsupported(pointer, "a pattern or numeric bound beside anyOf or oneOf")
@@ -641,7 +651,7 @@ impl<'a> Builder<'a> {
         Ok(alternation(names))
     }
 
-    /// Refuse a size, divisibility or uniqueness keyword of the type `name`.
+    /// Refuse a property count or uniqueness keyword of the type `name`.
     ///
     /// A keyword a grammar can state but this compiler does not translate yet is
     /// refused as not yet translated; uniqueness of items no context-free
@@ -661,7 +671,6 @@ impl<'a> Builder<'a> {
                 ("minProperties", "minProperties is not yet translated"),
                 ("maxProperties", "maxProperties is not yet translated"),
             ],
-            "integer" | "number" => &[("multipleOf", "multipleOf is not yet translated")],
             // An `enum`, `const`, `anyOf` or `oneOf` has no type of its own: any is refused.
             "*" => &[
                 (
@@ -670,7 +679,6 @@ impl<'a> Builder<'a> {
                 ),
                 ("minProperties", "minProperties is not yet translated"),
                 ("maxProperties", "maxProperties is not yet translated"),
-                ("multipleOf", "multipleOf is not yet translated"),
             ],
             _ => &[],
         };
@@ -896,6 +904,12 @@ impl<'a> Builder<'a> {
         integer: bool,
         governor: &mut Governor,
     ) -> Result<String, GbnfError> {
+        let keyword = || format!("{pointer}/{MULTIPLE_OF}");
+        let divisor = schema
+            .get(MULTIPLE_OF)
+            .map(|node| multiple::Divisor::read(node, integer, governor))
+            .transpose()
+            .map_err(|cause| self.multiple_error(&keyword(), cause))?;
         let lower = self.bound(
             schema,
             pointer,
@@ -910,7 +924,7 @@ impl<'a> Builder<'a> {
             false,
             governor,
         )?;
-        if lower.is_none() && upper.is_none() {
+        if lower.is_none() && upper.is_none() && divisor.is_none() {
             if integer {
                 self.helpers.integer = true;
                 return Ok("integer".to_owned());
@@ -926,12 +940,74 @@ impl<'a> Builder<'a> {
         let Some(body) = body else {
             return Err(self.unsupported(pointer, "numeric bounds that admit no value"));
         };
+        if let Some(divisor) = divisor {
+            let keyword = keyword();
+            let automaton = divisor
+                .lower(&body, governor)
+                .map_err(|cause| self.multiple_error(&keyword, cause))?;
+            return self.emit_numeric_automaton(&automaton, &keyword, governor);
+        }
         let slot = self.reserve(if integer {
             "bounded-integer"
         } else {
             "bounded-number"
         });
         Ok(self.define(slot, body))
+    }
+
+    fn multiple_error(&self, pointer: &str, cause: multiple::Error) -> GbnfError {
+        match cause {
+            multiple::Error::InvalidDivisor => {
+                self.unsupported(pointer, "multipleOf must be a positive number")
+            }
+            multiple::Error::RuleSpace => self.unsupported(
+                pointer,
+                "multipleOf exceeds the portable grammar rule space",
+            ),
+            multiple::Error::Empty => {
+                self.unsupported(pointer, "the interval contains no multiple of the divisor")
+            }
+            multiple::Error::Interval => self.unsupported(
+                pointer,
+                "the generated numeric interval cannot compile to a digit automaton",
+            ),
+            multiple::Error::Resource(reason) => GbnfError::Resource(reason),
+        }
+    }
+
+    fn emit_numeric_automaton(
+        &mut self,
+        automaton: &regex::Automaton,
+        pointer: &str,
+        governor: &mut Governor,
+    ) -> Result<String, GbnfError> {
+        let start = self.rules.len();
+        let states = automaton.states.len();
+        if start
+            .checked_add(states)
+            .is_none_or(|count| u32::try_from(count).is_err())
+        {
+            return Err(self.multiple_error(pointer, multiple::Error::RuleSpace));
+        }
+        self.reserve_count_rules(states, size(states).saturating_mul(1024), governor)?;
+        for _ in &automaton.states {
+            self.reserve("numeric-residue");
+        }
+        for (index, state) in automaton.states.iter().enumerate() {
+            governor.check().map_err(GbnfError::Resource)?;
+            let mut alternatives = Vec::new();
+            for &(first, last, next) in &state.edges {
+                let target = &self.rules[start + next].0;
+                for character in first..=last {
+                    alternatives.push(format!("\"{character}\" {target}"));
+                }
+            }
+            if state.accepting {
+                alternatives.push(literal(""));
+            }
+            self.rules[start + index].1 = alternatives.join(" | ");
+        }
+        Ok(self.rules[start].0.clone())
     }
 
     /// The tightest of the inclusive and exclusive forms of one bound.
@@ -1506,6 +1582,7 @@ fn record_schemas(ledger: &mut LossLedger, tool: &Tool, builder: &Builder<'_>) {
 }
 
 mod decimal;
+mod multiple;
 mod regex;
 #[cfg(test)]
 mod tests;
