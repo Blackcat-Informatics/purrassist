@@ -682,6 +682,134 @@ fn object_members_use_the_canonical_order_and_text() {
     );
 }
 
+/// Both property bounds count required and optional members together, and a
+/// counted member still obeys its value pattern.
+#[test]
+fn property_bounds_count_required_and_optional_members_and_keep_value_patterns() {
+    let keywords = concat!(
+        r#""type":"object","properties":{"a":{"type":"string","pattern":"^yes$"},"b":{"type":"boolean"},"c":{"type":"null"},"d":{"type":"integer"}},"#,
+        r#""required":["b"],"additionalProperties":false,"minProperties":2,"maxProperties":3"#,
+    );
+    assert_member_cases(
+        keywords,
+        &[
+            (r#"{"b":true}"#.to_owned(), false),
+            (r#"{"b":true,"a":"yes"}"#.to_owned(), true),
+            (r#"{"b":true,"a":"no"}"#.to_owned(), false),
+            (r#"{"b":false,"c":null,"d":1}"#.to_owned(), true),
+            (r#"{"b":true,"a":"yes","c":null,"d":1}"#.to_owned(), false),
+        ],
+    );
+}
+
+/// With no required member, a maximum admits each smaller object, the empty
+/// one included, without a stray separator.
+#[test]
+fn an_optional_only_object_respects_empty_and_finite_maxima() {
+    let properties = r#""type":"object","properties":{"a":{"type":"null"},"b":{"type":"null"}},"additionalProperties":false"#;
+    assert_member_cases(
+        &format!("{properties},\"maxProperties\":1"),
+        &[
+            ("{}".to_owned(), true),
+            (r#"{"a":null}"#.to_owned(), true),
+            (r#"{"b":null}"#.to_owned(), true),
+            (r#"{"a":null,"b":null}"#.to_owned(), false),
+        ],
+    );
+    assert_member_cases(
+        &format!("{properties},\"maxProperties\":0"),
+        &[("{}".to_owned(), true), (r#"{"b":null}"#.to_owned(), false)],
+    );
+}
+
+/// An optional member that the maximum makes unreachable is not lowered, so a
+/// keyword the grammar refuses there does not fail the tool.
+#[test]
+fn a_required_only_count_excludes_unreachable_optional_schemas() {
+    assert_member_cases(
+        r#""type":"object","properties":{"a":{"type":"null"},"b":{"type":"array","items":{"type":"null"},"uniqueItems":true}},"required":["a"],"additionalProperties":false,"maxProperties":1"#,
+        &[
+            (r#"{"a":null}"#.to_owned(), true),
+            (r#"{"a":null,"b":[]}"#.to_owned(), false),
+            ("{}".to_owned(), false),
+        ],
+    );
+}
+
+/// Members with `multipleOf` keep their remainder rules inside a counted
+/// object, as required and as optional members.
+#[test]
+fn counted_objects_keep_the_divisors_of_their_members() {
+    let keywords = concat!(
+        r#""type":"object","properties":{"a":{"type":"integer","multipleOf":3},"b":{"type":"number","multipleOf":0.5},"c":{"type":"null"}},"#,
+        r#""required":["a"],"additionalProperties":false,"minProperties":2,"maxProperties":2"#,
+    );
+    assert_member_cases(
+        keywords,
+        &[
+            (r#"{"a":3}"#.to_owned(), false),
+            (r#"{"a":3,"b":1.5}"#.to_owned(), true),
+            (r#"{"a":3,"b":1.2}"#.to_owned(), false),
+            (r#"{"a":4,"c":null}"#.to_owned(), false),
+            (r#"{"a":-6,"c":null}"#.to_owned(), true),
+            (r#"{"a":3,"b":0.5,"c":null}"#.to_owned(), false),
+        ],
+    );
+}
+
+/// Count rules are admitted against the scratch budget before they are built.
+#[test]
+fn the_optional_member_count_arena_requires_scratch_admission() {
+    let object = r#""type":"object","properties":{"a":{"type":"null"},"b":{"type":"null"},"c":{"type":"null"},"d":{"type":"null"},"e":{"type":"null"}},"additionalProperties":false"#;
+    let ordinary = json::parse(&member_schema(object)).unwrap();
+    let bounded = json::parse(&member_schema(&format!("{object},\"maxProperties\":2"))).unwrap();
+    let budget = Budget {
+        scratch_bytes: 1024,
+        ..Budget::default()
+    };
+    Builder::new("ordinary")
+        .grammar(&ordinary, &mut Governor::new(budget))
+        .expect("ordinary members fit");
+    assert!(matches!(
+        Builder::new("bounded").grammar(&bounded, &mut Governor::new(budget)),
+        Err(GbnfError::Resource(StopReason::BudgetExceeded(
+            Resource::ScratchBytes
+        )))
+    ));
+}
+
+/// A property count that is invalid or admits no object is refused at the
+/// keyword that causes it.
+#[test]
+fn invalid_or_unsatisfiable_property_counts_identify_the_keyword() {
+    for (keywords, member) in [
+        (r#""type":"object","maxProperties":false"#, "maxProperties"),
+        (r#""type":"object","minProperties":0.5"#, "minProperties"),
+        (
+            r#""type":"object","minProperties":2,"maxProperties":1"#,
+            "maxProperties",
+        ),
+        (
+            r#""type":"object","properties":{"a":{"type":"null"}},"required":["a"],"maxProperties":0"#,
+            "maxProperties",
+        ),
+        (
+            r#""type":"object","properties":{},"minProperties":1"#,
+            "minProperties",
+        ),
+        (
+            r#""anyOf":[{"type":"object"}],"maxProperties":1"#,
+            "maxProperties",
+        ),
+    ] {
+        let refused = try_compile(&member_schema(keywords));
+        assert!(
+            matches!(refused, Err(GbnfError::Unsupported { ref pointer, .. }) if pointer == &format!("/properties/v/{member}")),
+            "{keywords}: {refused:?}",
+        );
+    }
+}
+
 // Invariant: a keyword the grammar does not carry and a member outside
 // `properties` are recorded at their pointers, not silently dropped.
 #[test]
@@ -1324,20 +1452,12 @@ fn oversized_look_around_is_refused_by_name() {
     assert!(reason.contains("limit"), "{reason}");
 }
 
-// Invariant: a size or divisibility keyword a grammar can state is refused as
-// not yet translated, uniqueness as not expressible, never ledgered or dropped,
-// and an enum left with no member by its sibling constraint is unsatisfiable.
+// Invariant: uniqueness is refused as not expressible, never ledgered or
+// dropped, and an enum left with no member by its sibling constraint is
+// unsatisfiable.
 #[test]
-fn untranslated_keywords_and_an_empty_enum_are_refused_by_name() {
+fn unique_items_and_an_empty_enum_are_refused_by_name() {
     for (keywords, reason) in [
-        (
-            r#""type":"object","minProperties":1"#,
-            "minProperties is not yet translated",
-        ),
-        (
-            r#""type":"object","maxProperties":1"#,
-            "maxProperties is not yet translated",
-        ),
         (
             r#""type":"array","items":{"type":"string"},"uniqueItems":true"#,
             "uniqueItems is not expressible by a context-free grammar",
@@ -1355,6 +1475,8 @@ fn untranslated_keywords_and_an_empty_enum_are_refused_by_name() {
     }
 }
 
+/// An `integer` multiple of a fractional divisor is exact after the factors
+/// shared with the power of ten cancel, on both sides of zero.
 #[test]
 fn integer_multiples_reduce_fractional_divisors_and_intersect_signed_bounds() {
     assert_member_cases(
@@ -1384,6 +1506,8 @@ fn integer_multiples_reduce_fractional_divisors_and_intersect_signed_bounds() {
     );
 }
 
+/// A `number` multiple is decided on exact fraction digits, trailing zeros
+/// included, and the interval ends keep their strictness.
 #[test]
 fn decimal_multiples_preserve_exact_fraction_digits_and_interval_ends() {
     assert_member_cases(
@@ -1412,6 +1536,8 @@ fn decimal_multiples_preserve_exact_fraction_digits_and_interval_ends() {
     );
 }
 
+/// `multipleOf` filters numeric values and leaves strings in an `enum` or a
+/// type list untouched.
 #[test]
 fn scalar_enum_and_type_alternatives_apply_multiple_of_only_to_numbers() {
     assert_member_cases(
@@ -1433,6 +1559,8 @@ fn scalar_enum_and_type_alternatives_apply_multiple_of_only_to_numbers() {
     );
 }
 
+/// An invalid divisor or an interval without a multiple is refused at the
+/// keyword, and a product over the scratch budget is a resource stop.
 #[test]
 fn multiple_of_distinguishes_invalid_empty_and_exhausted_products() {
     for keywords in [

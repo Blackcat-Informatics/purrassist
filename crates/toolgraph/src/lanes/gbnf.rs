@@ -47,6 +47,8 @@
 //!   A pattern shares its scalar automaton with a length counter.
 //! - `multipleOf` pairs the numeric interval with a remainder counter over
 //!   exact plain-decimal spellings. Scalar enums use the core schema check.
+//! - `minProperties` and `maxProperties` count emitted object members. Each
+//!   optional member reuses its existing value grammar, including any pattern.
 //!
 //! # Losses
 //!
@@ -54,8 +56,7 @@
 //! (an open object, or a keyword such as `format` the grammar does not carry)
 //! is omitted from the grammar and recorded on the returned ledger at its schema
 //! pointer, never dropped silently; the mandatory `validate-input` check
-//! enforces it. Property counts are refused by
-//! name as not yet translated, and `uniqueItems: true` as not expressible. A graph's
+//! enforces it. `uniqueItems: true` is refused as not expressible. A graph's
 //! `sh:pattern` with a back-reference never gets here: the upstream schema
 //! compiler refuses it first, as [`GbnfError::Manifest`]. The back-reference
 //! branch below is a defence for a schema that arrives by another route; it
@@ -129,8 +130,8 @@ pub enum GbnfError {
     /// member without a property schema, `oneOf` alternatives that may overlap,
     /// a `pattern` or bound beside `anyOf` or `oneOf`,
     /// bounds, a pattern or an `enum` that admit no value, an invalid or
-    /// oversized count, a `pattern` whose look-around product exceeds its limit, a keyword not yet
-    /// translated (`minProperties`, `maxProperties`), or
+    /// oversized count, a `pattern` whose look-around product exceeds its limit, an
+    /// invalid `multipleOf` or one whose product exceeds the rule space, or
     /// `uniqueItems: true`, which no context-free grammar states.
     Unsupported {
         /// The tool's name.
@@ -348,7 +349,9 @@ const CONSTRAINTS: [&str; 6] = [
     MULTIPLE_OF,
 ];
 const ARRAY_COUNTS: [&str; 2] = ["minItems", "maxItems"];
+const OBJECT_COUNTS: [&str; 2] = ["minProperties", "maxProperties"];
 const STRING_LENGTHS: [&str; 2] = ["minLength", "maxLength"];
+const OBJECT_COMMA: &str = r#"ws "," ws"#;
 /// Portable admission for either arena record moved by count-rule growth.
 const COUNT_RECORD_BYTES: u64 = 64;
 const _: () = {
@@ -492,7 +495,7 @@ impl<'a> Builder<'a> {
         if members.is_empty() {
             return Err(self.unsupported(pointer, "an empty enum admits no value"));
         }
-        self.refuse_untranslated(schema, pointer, "*")?;
+        self.refuse_unique_items(schema, pointer)?;
         let types = type_names(schema);
         let constraint = self.constraint(schema, pointer, governor)?;
         let mut names = Vec::with_capacity(members.len());
@@ -533,6 +536,7 @@ impl<'a> Builder<'a> {
         let mut carried = vec![key, "type"];
         carried.extend(CONSTRAINTS);
         carried.extend(ARRAY_COUNTS);
+        carried.extend(OBJECT_COUNTS);
         carried.extend(STRING_LENGTHS);
         self.omitted.extend(uncarried(schema, pointer, &carried));
         Ok(alternation(names))
@@ -550,12 +554,20 @@ impl<'a> Builder<'a> {
         let Value::Array(items) = &node.value else {
             return Err(self.unsupported(pointer, "anyOf and oneOf must be arrays"));
         };
-        self.refuse_untranslated(schema, pointer, "*")?;
+        self.refuse_unique_items(schema, pointer)?;
         for name in ARRAY_COUNTS {
             if schema.get(name).is_some() {
                 return Err(self.unsupported(
                     &format!("{pointer}/{name}"),
                     "an item count beside anyOf or oneOf",
+                ));
+            }
+        }
+        for name in OBJECT_COUNTS {
+            if schema.get(name).is_some() {
+                return Err(self.unsupported(
+                    &format!("{pointer}/{name}"),
+                    "a property count beside anyOf or oneOf",
                 ));
             }
         }
@@ -615,10 +627,13 @@ impl<'a> Builder<'a> {
         let mut carried = vec!["type"];
         carried.extend(CONSTRAINTS);
         carried.extend(ARRAY_COUNTS);
+        carried.extend(OBJECT_COUNTS);
         carried.extend(STRING_LENGTHS);
         let mut names = Vec::with_capacity(types.len());
         for name in &types {
-            self.refuse_untranslated(schema, pointer, name)?;
+            if *name == "array" {
+                self.refuse_unique_items(schema, pointer)?;
+            }
             match *name {
                 "string" => names.push(self.string(schema, pointer, governor)?),
                 "integer" => names.push(self.numeric(schema, pointer, true, governor)?),
@@ -646,45 +661,17 @@ impl<'a> Builder<'a> {
         Ok(alternation(names))
     }
 
-    /// Refuse a property count or uniqueness keyword of the type `name`.
-    ///
-    /// A keyword a grammar can state but this compiler does not translate yet is
-    /// refused as not yet translated; uniqueness of items no context-free
-    /// grammar states, and is refused as not expressible.
-    fn refuse_untranslated(
-        &self,
-        schema: &Node,
-        pointer: &str,
-        name: &str,
-    ) -> Result<(), GbnfError> {
-        let keywords: &[(&str, &'static str)] = match name {
-            "array" => &[(
-                "uniqueItems",
+    /// Refuse `uniqueItems`, which no context-free grammar states.
+    fn refuse_unique_items(&self, schema: &Node, pointer: &str) -> Result<(), GbnfError> {
+        // `uniqueItems: false` constrains nothing.
+        if schema
+            .get("uniqueItems")
+            .is_some_and(|node| !matches!(node.value, Value::Bool(false)))
+        {
+            return Err(self.unsupported(
+                &format!("{pointer}/uniqueItems"),
                 "uniqueItems is not expressible by a context-free grammar",
-            )],
-            "object" => &[
-                ("minProperties", "minProperties is not yet translated"),
-                ("maxProperties", "maxProperties is not yet translated"),
-            ],
-            // An `enum`, `const`, `anyOf` or `oneOf` has no type of its own: any is refused.
-            "*" => &[
-                (
-                    "uniqueItems",
-                    "uniqueItems is not expressible by a context-free grammar",
-                ),
-                ("minProperties", "minProperties is not yet translated"),
-                ("maxProperties", "maxProperties is not yet translated"),
-            ],
-            _ => &[],
-        };
-        for &(keyword, reason) in keywords {
-            let present = schema.get(keyword).is_some_and(|node| {
-                // `uniqueItems: false` constrains nothing.
-                !matches!(node.value, Value::Bool(false))
-            });
-            if present {
-                return Err(self.unsupported(&format!("{pointer}/{keyword}"), reason));
-            }
+            ));
         }
         Ok(())
     }
@@ -1322,6 +1309,10 @@ impl<'a> Builder<'a> {
             Some(Value::Object(members)) => members,
             _ => &[],
         };
+        let counted = OBJECT_COUNTS.iter().any(|key| schema.get(key).is_some());
+        if counted {
+            admit_counted_member_scans(&required, properties.len(), governor)?;
+        }
         if required
             .iter()
             .any(|key| !properties.iter().any(|member| member.key == *key))
@@ -1329,6 +1320,21 @@ impl<'a> Builder<'a> {
             let child = format!("{pointer}/required");
             return Err(self.unsupported(&child, "a required member without a property schema"));
         }
+        let bounds = if counted {
+            let mandatory = properties
+                .iter()
+                .filter(|member| required.contains(&member.key.as_str()))
+                .count();
+            Some(self.object_count_bounds(
+                schema,
+                pointer,
+                mandatory,
+                properties.len() - mandatory,
+                governor,
+            )?)
+        } else {
+            None
+        };
         if !matches!(
             schema.get("additionalProperties").map(|node| &node.value),
             Some(Value::Bool(false))
@@ -1340,6 +1346,10 @@ impl<'a> Builder<'a> {
         let slot = self.reserve("object");
         let (mut mandatory, mut optional) = (Vec::new(), Vec::new());
         for member in properties {
+            let is_required = required.contains(&member.key.as_str());
+            if !is_required && bounds.is_some_and(|(_, maximum)| maximum == 0) {
+                continue;
+            }
             let child = format!(
                 "{pointer}/properties/{}",
                 json::pointer_segment(&member.key)
@@ -1348,34 +1358,16 @@ impl<'a> Builder<'a> {
             let key = json::quote_governed(&member.key, governor).map_err(GbnfError::Resource)?;
             let rule = self.reserve("member");
             let rule = self.define(rule, format!(r#"{} ws ":" ws {value}"#, literal(&key)));
-            if required.contains(&member.key.as_str()) {
+            if is_required {
                 mandatory.push(rule);
             } else {
                 optional.push(rule);
             }
         }
-        let comma = r#"ws "," ws"#;
-        let mut inner = mandatory.join(&format!(" {comma} "));
-        if mandatory.is_empty() {
-            // The first member present opens the object, so each choice owns the
-            // optional members that follow it.
-            let choices: Vec<String> = (0..optional.len())
-                .map(|first| {
-                    let mut choice = optional[first].clone();
-                    for rule in &optional[first + 1..] {
-                        let _ = write!(choice, " ({comma} {rule})?");
-                    }
-                    choice
-                })
-                .collect();
-            if !choices.is_empty() {
-                inner = format!("({})?", choices.join(" | "));
-            }
-        } else {
-            for rule in &optional {
-                let _ = write!(inner, " ({comma} {rule})?");
-            }
-        }
+        let inner = bounds.map_or_else(
+            || Ok(uncounted_object_members(&mandatory, &optional)),
+            |range| self.counted_object_members(pointer, &mandatory, &optional, range, governor),
+        )?;
         let body = if inner.is_empty() {
             r#""{" ws "}""#.to_owned()
         } else {
@@ -1383,6 +1375,190 @@ impl<'a> Builder<'a> {
         };
         Ok(self.define(slot, body))
     }
+
+    fn object_count_bounds(
+        &self,
+        schema: &Node,
+        pointer: &str,
+        mandatory: usize,
+        optional: usize,
+        governor: &mut Governor,
+    ) -> Result<(usize, usize), GbnfError> {
+        let minimum = self
+            .count_bound(schema, pointer, "minProperties", governor)?
+            .unwrap_or(0);
+        let maximum = self
+            .count_bound(schema, pointer, "maxProperties", governor)?
+            .unwrap_or(u64::MAX);
+        if maximum < minimum {
+            return Err(self.unsupported(
+                &format!("{pointer}/maxProperties"),
+                "maxProperties is less than minProperties",
+            ));
+        }
+        let required = size(mandatory);
+        if maximum < required {
+            return Err(self.unsupported(
+                &format!("{pointer}/maxProperties"),
+                "required members exceed maxProperties",
+            ));
+        }
+        let range_error = || {
+            self.unsupported(
+                &format!("{pointer}/minProperties"),
+                "the declared members cannot satisfy minProperties",
+            )
+        };
+        let minimum =
+            usize::try_from(minimum.saturating_sub(required)).map_err(|_| range_error())?;
+        if minimum > optional {
+            return Err(range_error());
+        }
+        let maximum = usize::try_from((maximum - required).min(size(optional))).map_err(|_| {
+            self.unsupported(pointer, "property count exceeds the grammar rule space")
+        })?;
+        Ok((minimum, maximum))
+    }
+
+    fn counted_object_members(
+        &mut self,
+        pointer: &str,
+        mandatory: &[String],
+        optional: &[String],
+        (minimum, maximum): (usize, usize),
+        governor: &mut Governor,
+    ) -> Result<String, GbnfError> {
+        if minimum == 0 && maximum == optional.len() {
+            return Ok(uncounted_object_members(mandatory, optional));
+        }
+
+        let mut prefix = mandatory.join(&format!(" {OBJECT_COMMA} "));
+        let tail = self.counted_optional_members(optional, minimum, maximum, pointer, governor)?;
+        let needs_separator = !prefix.is_empty();
+        if needs_separator {
+            prefix.push(' ');
+        }
+        if minimum == 0 {
+            prefix.push('(');
+        }
+        if needs_separator {
+            let _ = write!(prefix, "{OBJECT_COMMA} ");
+        }
+        prefix.push_str(&tail);
+        if minimum == 0 {
+            prefix.push_str(")?");
+        }
+        Ok(prefix)
+    }
+
+    /// One rule for each nonzero reachable count in each optional suffix.
+    fn counted_optional_members(
+        &mut self,
+        optional: &[String],
+        minimum: usize,
+        maximum: usize,
+        pointer: &str,
+        governor: &mut Governor,
+    ) -> Result<String, GbnfError> {
+        let rules = maximum
+            .checked_mul(optional.len())
+            .filter(|&rules| {
+                self.rules
+                    .len()
+                    .checked_add(rules)
+                    .is_some_and(|total| u32::try_from(total).is_ok())
+            })
+            .ok_or_else(|| {
+                self.unsupported(pointer, "property count exceeds the grammar rule space")
+            })?;
+        let bytes = size(rules)
+            .saturating_mul(512)
+            .saturating_add(size(maximum).saturating_mul(64));
+        self.reserve_count_rules(rules, bytes, governor)?;
+        let mut row = purrassist_core::ScratchVec::new(governor);
+        row.reserve(maximum).map_err(GbnfError::Resource)?;
+        for _ in 0..maximum {
+            row.push(0).map_err(GbnfError::Resource)?;
+        }
+        for (index, member) in optional.iter().rev().enumerate() {
+            governor.check().map_err(GbnfError::Resource)?;
+            let available = index + 1;
+            // Descending counts keep both references in the previous row.
+            for count in (1..=maximum.min(available)).rev() {
+                let mut body = member.clone();
+                if count > 1 {
+                    let rest = &self.rules[row[count - 2]].0;
+                    let _ = write!(body, " {OBJECT_COMMA} {rest}");
+                }
+                if count < available {
+                    let rest = &self.rules[row[count - 1]].0;
+                    let _ = write!(body, " | {rest}");
+                }
+                let rule = self.reserve("object-count");
+                self.rules[rule].1 = body;
+                row.as_mut_slice()[count - 1] = rule;
+            }
+        }
+        Ok(alternation(
+            row[minimum.max(1) - 1..]
+                .iter()
+                .map(|&rule| self.rules[rule].0.clone())
+                .collect(),
+        ))
+    }
+}
+
+fn admit_counted_member_scans(
+    required: &[&str],
+    properties: usize,
+    governor: &mut Governor,
+) -> Result<(), GbnfError> {
+    governor
+        .charge(Resource::Work, size(required.len()))
+        .map_err(GbnfError::Resource)?;
+    let longest = required
+        .iter()
+        .map(|name| size(name.len()))
+        .max()
+        .unwrap_or(0);
+    // Required-member existence, counting and emission can each compare every
+    // property with every required name. Property visits also happen with no
+    // required names and when the maximum makes optional items unreachable.
+    let comparisons = size(properties)
+        .saturating_mul(size(required.len()))
+        .saturating_mul(longest.saturating_add(1))
+        .saturating_mul(3);
+    let visits = size(properties)
+        .saturating_mul(2)
+        .saturating_add(size(required.len()));
+    governor
+        .charge(Resource::Work, comparisons.saturating_add(visits))
+        .map_err(GbnfError::Resource)
+}
+
+fn uncounted_object_members(mandatory: &[String], optional: &[String]) -> String {
+    let mut inner = mandatory.join(&format!(" {OBJECT_COMMA} "));
+    if mandatory.is_empty() {
+        // The first member present opens the object, so each choice owns the
+        // optional members that follow it.
+        let choices: Vec<String> = (0..optional.len())
+            .map(|first| {
+                let mut choice = optional[first].clone();
+                for rule in &optional[first + 1..] {
+                    let _ = write!(choice, " ({OBJECT_COMMA} {rule})?");
+                }
+                choice
+            })
+            .collect();
+        if !choices.is_empty() {
+            inner = format!("({})?", choices.join(" | "));
+        }
+    } else {
+        for rule in optional {
+            let _ = write!(inner, " ({OBJECT_COMMA} {rule})?");
+        }
+    }
+    inner
 }
 
 /// Additional reserve and live record copies for geometric arena growth.

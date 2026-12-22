@@ -1249,6 +1249,18 @@ upstream schema compiler omits, the ledger preserves its typed subject and
 names the check for the originating schema. Input losses require
 `validate-input`, and output losses require `validate-output`.
 
+`minProperties` and `maxProperties` constrain the number of emitted object
+members. Required members count toward both bounds. Each optional member may
+appear once in canonical property order. With `N` optional members and a
+remaining maximum of `H` (capped at `N`), the count rules add at most
+`N * H` named rules. Each rule refers to the existing member grammar, so a
+value pattern contributes its own rules once. The governor admits the count
+rules before emission. Invalid or unsatisfiable bounds and bounds beside
+an entire `anyOf` or `oneOf` produce typed refusals at the keyword.
+The pinned `purrdf-shapes` tool-argument compiler emits neither keyword, so
+a tool graph does not reach this translation. [`minProperties` #229](https://github.com/Blackcat-Informatics/purrassist/issues/229)
+· [`maxProperties` #230](https://github.com/Blackcat-Informatics/purrassist/issues/230)
+
 `multipleOf` pairs the numeric interval automaton with a remainder
 counter. For an exact positive divisor `M / 10^s`, number grammar states
 track the remainder modulo `M`, the whole-digit phase, and up to `s`
@@ -1259,18 +1271,13 @@ twelve digit or punctuation edges per state. Integer grammar uses one
 phase and cancels factors shared by `M` and `10^s` before narrowing
 the modulus. Divisor exponents determine the scale without expanding
 zeros. The product must fit the unsigned 32-bit rule space and the
-governor admits its rows before allocation. An empty interval of multiples
-produces a typed refusal. Scalar enums use exact schema validation
-to filter their members. Bounds beside an entire `anyOf` or `oneOf`
-produce a typed refusal at the keyword. Graph-backed qualification
-requires an upstream plain-schema projection of the divisor.
+governor admits its rows before allocation. Multiples are spelled in plain
+notation without an exponent. An invalid divisor, an interval that holds no
+multiple and a `multipleOf` beside an entire `anyOf` or `oneOf` produce typed
+refusals at the keyword. Scalar enums use exact schema validation to filter
+their members. The pinned `purrdf-shapes` tool-argument compiler does not
+emit `multipleOf`, so a tool graph does not reach this translation.
 [`multipleOf` #231](https://github.com/Blackcat-Informatics/purrassist/issues/231)
-
-A grammar can state these keywords, and the compiler refuses each by name as
-not yet translated:
-
-- `minProperties`: not yet translated; filed as `https://github.com/Blackcat-Informatics/purrassist/issues/229`.
-- `maxProperties`: not yet translated; filed as `https://github.com/Blackcat-Informatics/purrassist/issues/230`.
 
 `uniqueItems: true` is refused as not expressible by a context-free grammar. An `enum` or `const`
 whose sibling `pattern` or bound leaves no member is refused as unsatisfiable.
