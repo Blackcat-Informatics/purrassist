@@ -119,9 +119,9 @@ impl ToolGrammar {
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum GbnfError {
-    /// The graph has no MCP Extended manifest projection to derive schemas from.
+    /// The MCP declaration projection failed.
     Manifest(Box<CodecError>),
-    /// The projected manifest could not be read back as JSON.
+    /// A full-manifest JSON readback refusal, retained for caller compatibility.
     Json(ParseFailure),
     /// A schema construct the grammar cannot lower soundly: a `$ref`, a boolean
     /// schema, a type that names no supported type, an array without `items`, an
@@ -253,8 +253,8 @@ pub fn gbnf(
     governor: &mut Governor,
 ) -> Result<(Vec<ToolGrammar>, LossLedger), GbnfError> {
     let mut upstream = Vec::new();
-    let (manifest, _) =
-        mcp::encode_with_schema_losses(graph, vocabulary, governor, &mut |direction, entries| {
+    let (declarations, _) =
+        mcp::project_tools(graph, vocabulary, governor, &mut |direction, entries| {
             let (code, check) = match direction {
                 SchemaDirection::Input => (
                     "input-shape-not-expressible",
@@ -272,11 +272,6 @@ pub fn gbnf(
             }));
         })
         .map_err(|cause| GbnfError::Manifest(Box::new(cause)))?;
-    let root = json::parse_with(manifest.as_str(), governor).map_err(GbnfError::Json)?;
-    let declarations = match root.get("tools").map(|node| &node.value) {
-        Some(Value::Array(items)) => items.as_slice(),
-        _ => &[],
-    };
     let mut order: Vec<usize> = (0..graph.tools().len()).collect();
     order.sort_by(|&left, &right| graph.tools()[left].name.cmp(&graph.tools()[right].name));
     let mut grammars = Vec::with_capacity(order.len());
@@ -802,7 +797,7 @@ impl<'a> Builder<'a> {
             .filter(|&cells| cells < u64::from(u32::MAX))
             .and_then(|cells| u32::try_from(cells).ok())
             .ok_or_else(too_large)? as usize;
-        let layers = usize::try_from(layers).map_err(|_| too_large())?;
+        let layers = usize::try_from(layers).ok().ok_or_else(too_large)?;
         if !counts.unrestricted() {
             let rules = cells.checked_add(1).ok_or_else(too_large)?;
             governor
@@ -822,7 +817,10 @@ impl<'a> Builder<'a> {
         let mut slots = Vec::new();
         slots
             .try_reserve_exact(cells)
-            .map_err(|_| GbnfError::Resource(StopReason::BudgetExceeded(Resource::ScratchBytes)))?;
+            .ok()
+            .ok_or(GbnfError::Resource(StopReason::BudgetExceeded(
+                Resource::ScratchBytes,
+            )))?;
         slots.resize(cells, None);
         for layer in (0..layers).rev() {
             let start = layer * width;
@@ -1148,7 +1146,10 @@ impl<'a> Builder<'a> {
             IntegerReading::Exact {
                 negative: false,
                 magnitude,
-            } => u64::try_from(magnitude).map(Some).map_err(|_| too_large()),
+            } => u64::try_from(magnitude)
+                .map(Some)
+                .ok()
+                .ok_or_else(too_large),
             IntegerReading::OutOfRange if !number.as_str().starts_with('-') => Err(too_large()),
             _ => Err(invalid()),
         }
@@ -1245,10 +1246,16 @@ impl<'a> Builder<'a> {
             .map_err(GbnfError::Resource)?;
         self.rules
             .try_reserve_exact(rule_space)
-            .map_err(|_| GbnfError::Resource(StopReason::BudgetExceeded(Resource::ScratchBytes)))?;
+            .ok()
+            .ok_or(GbnfError::Resource(StopReason::BudgetExceeded(
+                Resource::ScratchBytes,
+            )))?;
         self.count_storage
             .try_reserve_exact(lease_space)
-            .map_err(|_| GbnfError::Resource(StopReason::BudgetExceeded(Resource::ScratchBytes)))?;
+            .ok()
+            .ok_or(GbnfError::Resource(StopReason::BudgetExceeded(
+                Resource::ScratchBytes,
+            )))?;
         self.count_storage.push(owned);
         Ok(())
     }
@@ -1558,14 +1565,14 @@ fn record_schemas(ledger: &mut LossLedger, tool: &Tool, builder: &Builder<'_>) {
             target,
             "json-string-validity-not-expressible",
             "the string grammar admits lone UTF-16 surrogate escapes and does not check Unicode validity; mandatory check validate-input".to_owned(),
-            Some((&tool.input_shape, "inputSchema")),
+            Some((tool.input_shape_term.clone(), "inputSchema")),
         ));
     }
     ledger.record(entry_for(
         target,
         "output-shape-not-expressible",
         "the grammar covers arguments only; mandatory check validate-output".to_owned(),
-        Some((&tool.output_shape, "outputSchema")),
+        Some((tool.output_shape_term.clone(), "outputSchema")),
     ));
     if !builder.omitted.is_empty() {
         let note = format!(
@@ -1576,7 +1583,7 @@ fn record_schemas(ledger: &mut LossLedger, tool: &Tool, builder: &Builder<'_>) {
             target,
             "input-shape-not-expressible",
             note,
-            Some((&tool.input_shape, "inputSchema")),
+            Some((tool.input_shape_term.clone(), "inputSchema")),
         ));
     }
 }

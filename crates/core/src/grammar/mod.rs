@@ -704,7 +704,8 @@ impl Grammar {
         let document = syntax::parse(text, governor)?;
         // The source identity is another first-party scan, separate from syntax.
         let hash_work = u64::try_from(text.len())
-            .map_err(|_| governor.stop_resource(crate::contract::Resource::Work))?;
+            .ok()
+            .ok_or_else(|| governor.stop_resource(crate::contract::Resource::Work))?;
         governor.charge(crate::contract::Resource::Work, hash_work)?;
         compile::compile(document, Digest::of(text.as_bytes()), governor)
     }

@@ -314,7 +314,9 @@ impl<'a> Parser<'a, '_> {
         {
             self.at += 1;
         }
-        Ok(&self.input[start..self.at])
+        self.input
+            .get(start..self.at)
+            .ok_or(FieldMaskError::Unsupported { offset: start })
     }
     fn retain(&mut self, name: &str) -> Result<String, FieldMaskError> {
         self.governor.charge(Resource::Work, size(name.len()))?;

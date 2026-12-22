@@ -1116,9 +1116,12 @@ impl Manifest {
                 name
             };
             let source = PathBuf::from(required(target, "src_path")?);
-            let relative = source
-                .strip_prefix(root)
-                .map_err(|_| format!("Cargo target {} escapes census root", source.display()))?;
+            let relative = source.strip_prefix(root).map_err(|error| {
+                format!(
+                    "Cargo target {} escapes census root: {error}",
+                    source.display()
+                )
+            })?;
             let relative = relative
                 .to_str()
                 .ok_or("non-UTF-8 Cargo target path")?

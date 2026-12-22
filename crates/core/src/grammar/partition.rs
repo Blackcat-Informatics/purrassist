@@ -128,7 +128,8 @@ impl SuffixTable {
                     target
                 };
                 let target = u32::try_from(target)
-                    .map_err(|_| governor.stop_resource(Resource::ScratchBytes))?;
+                    .ok()
+                    .ok_or_else(|| governor.stop_resource(Resource::ScratchBytes))?;
                 transitions.push(target)?;
             }
             index += 1;

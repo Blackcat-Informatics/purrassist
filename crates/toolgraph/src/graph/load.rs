@@ -16,15 +16,15 @@ use std::ops::ControlFlow;
 use purrassist_core::{
     Governor, StopReason,
     contract::{Resource, ScratchLease, saturating_size},
-    output::FieldMask,
+    output::{FieldMask, OutputLimitError},
 };
 use purrdf_core::{
-    NativeBuildError, RdfDataset, RdfDatasetBuilder, RdfLocation, TermId, TermRef, TermValue,
+    NativeBuildError, RdfDataset, RdfDatasetBuilder, TermId, TermRef, TermValue,
     blank_label::{LabelAlphabet, encode_blank_label_with_memory},
     dataset_from_view,
     dataset_view::DatasetView,
     fno::{FnBlank, FnoCatalog, FnoFieldKind, FnoReadError, FnoReadFailure},
-    loss::{LossEntry, LossLedger},
+    loss::{LossEntry, LossLedger, LossSite, LossSubject},
 };
 use purrdf_lex::{
     allocation::{Admission, Memory, OrderedTable, OwnedAdmission, StorageError},
@@ -535,7 +535,7 @@ impl<'v> Doc<'v> {
                 .inspect_vocabulary_statement(&row.s, &row.p, &row.o, &mut memory)
                 .map_err(refusal)?
             {
-                let at = locations.statement(&row.s, &row.p, &row.o, &mut governor.borrow_mut())?;
+                let at = locations.row(row, &mut governor.borrow_mut())?;
                 return Err(LoadError::UnknownTerm {
                     subject: show(&row.s),
                     predicate: row.p.clone(),
@@ -654,14 +654,8 @@ struct Locations<'a, V> {
 }
 
 impl<V: DatasetView<Id = TermId>> Locations<'_, V> {
-    fn statement(
-        &self,
-        subject: &TermValue,
-        predicate: &str,
-        object: &TermValue,
-        governor: &mut Governor,
-    ) -> Result<Option<SourceExtent>, LoadError> {
-        control::default_row_extent(self.view, self.source, subject, predicate, object, governor)
+    fn row(&self, row: &Row, governor: &mut Governor) -> Result<Option<SourceExtent>, LoadError> {
+        control::classified_row_extent(self.view, self.source, row, governor)
     }
 
     fn reifier(
@@ -678,7 +672,7 @@ impl<V: DatasetView<Id = TermId>> Locations<'_, V> {
         construct: Construct,
         governor: &mut Governor,
     ) -> Result<LoadError, LoadError> {
-        let at = self.statement(&row.s, &row.p, &row.o, governor)?;
+        let at = self.row(row, governor)?;
         Ok(unsupported(&row.s, &row.p, construct, at))
     }
 
@@ -688,7 +682,7 @@ impl<V: DatasetView<Id = TermId>> Locations<'_, V> {
         violation: Violation,
         governor: &mut Governor,
     ) -> Result<LoadError, LoadError> {
-        let at = self.statement(&row.s, &row.p, &row.o, governor)?;
+        let at = self.row(row, governor)?;
         Ok(LoadError::InvalidShape {
             subject: show(&row.s),
             predicate: row.p.clone(),
@@ -696,20 +690,6 @@ impl<V: DatasetView<Id = TermId>> Locations<'_, V> {
             violation,
         })
     }
-}
-
-fn unowned_row<V: DatasetView<Id = TermId>>(
-    row: &Row,
-    view: &V,
-    source: &BorrowedSource<'_>,
-    governor: &mut Governor,
-) -> Result<LoadError, LoadError> {
-    Ok(LoadError::UnsupportedConstruct {
-        subject: show(&row.s),
-        predicate: row.p.clone(),
-        construct: Construct::UnownedStatement,
-        at: control::default_row_extent(view, source, &row.s, &row.p, &row.o, governor)?,
-    })
 }
 
 impl Doc<'_> {
@@ -760,10 +740,9 @@ impl Doc<'_> {
                 declaration
             };
             if !owned {
-                return Err(unowned_row(
+                return Err(locations.unsupported_row(
                     row,
-                    locations.view,
-                    locations.source,
+                    Construct::UnownedStatement,
                     &mut governor.borrow_mut(),
                 )?);
             }
@@ -776,15 +755,7 @@ impl Doc<'_> {
             } else {
                 return Ok(true);
             };
-            let at = control::default_row_extent_or_iri(
-                locations.view,
-                locations.source,
-                &row.s,
-                RDF_TYPE,
-                None,
-                Some(FNOM_MAPPING),
-                &mut governor.borrow_mut(),
-            )?;
+            let at = locations.row(row, &mut governor.borrow_mut())?;
             return Err(LoadError::InvalidFnoBinding {
                 subject: show(&row.s),
                 predicate: Some(RDF_TYPE.to_owned()),
@@ -1003,10 +974,9 @@ impl Doc<'_> {
                 if mask == 0 {
                     // An abstract role or bare shape has no property table.
                     if self.is_vocabulary_row(row, &mut progress).map_err(stop)? {
-                        return Err(unowned_row(
+                        return Err(locations.unsupported_row(
                             row,
-                            locations.view,
-                            locations.source,
+                            Construct::UnownedStatement,
                             &mut governor.borrow_mut(),
                         )?);
                     }
@@ -1014,8 +984,7 @@ impl Doc<'_> {
                     compare_bytes(key.as_bytes(), row.p.as_bytes(), &mut progress).map_err(stop)
                 })? && Role::domain(name) & mask == 0
                 {
-                    let at =
-                        locations.statement(node, &row.p, &row.o, &mut governor.borrow_mut())?;
+                    let at = locations.row(row, &mut governor.borrow_mut())?;
                     return Err(Self::wrap(
                         Role::first(mask),
                         node,
@@ -1043,39 +1012,34 @@ impl Doc<'_> {
         progress: &mut Work<'_, '_>,
     ) -> Result<(), LoadError> {
         let mut socket_type = false;
-        let mut protocol = false;
+        let mut protocol = None;
         let mut mount_allow = None;
         for spec in Spec::table(role) {
             work(&mut governor.borrow_mut(), 1)?;
             let predicate = self.term(spec.name);
-            let mut found = 0;
-            for &index in node.rows {
-                if matches_predicate(&self.rows[index], predicate, progress)? {
-                    found += 1;
-                }
-            }
-            let cardinality = if found < usize::from(spec.min) {
-                Some(Violation::Missing)
-            } else if spec.max.is_some_and(|max| found > usize::from(max)) {
-                Some(Violation::TooMany { found })
-            } else {
-                None
-            };
-            if let Some(violation) = cardinality {
+            let (found, excess) =
+                self.count_role_values(node.rows, predicate, spec.max, progress)?;
+            if found < usize::from(spec.min) {
                 return Err(Self::wrap(
                     role,
                     node.identity.term,
                     predicate,
-                    violation,
+                    Violation::Missing,
                     None,
+                ));
+            }
+            if let Some(row) = excess {
+                let at = locations.row(row, &mut governor.borrow_mut())?;
+                return Err(Self::wrap(
+                    role,
+                    node.identity.term,
+                    predicate,
+                    Violation::TooMany { found },
+                    at,
                 ));
             }
             if found == 0 {
                 continue;
-            }
-            if role == Role::NETWORK {
-                socket_type |= spec.name == "socketType";
-                protocol |= spec.name == "protocol";
             }
             for &index in node.rows {
                 let row = &self.rows[index];
@@ -1089,12 +1053,7 @@ impl Doc<'_> {
                         .map_err(stop)?;
                 }
                 if let Some(violation) = property_violation(spec.kind, value, governor)? {
-                    let at = locations.statement(
-                        node.identity.term,
-                        predicate,
-                        value,
-                        &mut governor.borrow_mut(),
-                    )?;
+                    let at = locations.row(row, &mut governor.borrow_mut())?;
                     return Err(Self::wrap(
                         role,
                         node.identity.term,
@@ -1103,28 +1062,30 @@ impl Doc<'_> {
                         at,
                     ));
                 }
-                if role == Role::MOUNT && spec.name == "deny" && !boolean(value) {
-                    mount_allow = Some(value);
+                match (role, spec.name) {
+                    (Role::NETWORK, "socketType") => socket_type = true,
+                    (Role::NETWORK, "protocol") => protocol = Some(row),
+                    (Role::MOUNT, "deny") if !boolean(value) => mount_allow = Some(row),
+                    _ => {}
                 }
             }
         }
-        if role == Role::NETWORK && socket_type == protocol {
+        if role == Role::NETWORK && socket_type == protocol.is_some() {
+            let at = protocol
+                .map(|row| locations.row(row, &mut governor.borrow_mut()))
+                .transpose()?
+                .flatten();
             return Err(Self::wrap(
                 role,
                 node.identity.term,
                 self.term("protocol"),
                 Violation::Exclusive,
-                None,
+                at,
             ));
         }
-        if let Some(value) = mount_allow {
+        if let Some(row) = mount_allow {
             let predicate = self.term("deny");
-            let at = locations.statement(
-                node.identity.term,
-                predicate,
-                value,
-                &mut governor.borrow_mut(),
-            )?;
+            let at = locations.row(row, &mut governor.borrow_mut())?;
             return Err(Self::wrap(
                 role,
                 node.identity.term,
@@ -1136,6 +1097,29 @@ impl Doc<'_> {
             ));
         }
         Ok(())
+    }
+
+    /// Count every match and retain the first row beyond the maximum.
+    fn count_role_values(
+        &self,
+        indices: &[usize],
+        predicate: &str,
+        maximum: Option<u8>,
+        progress: &mut Work<'_, '_>,
+    ) -> Result<(usize, Option<&Row>), LoadError> {
+        let first_excess = maximum.map(|max| usize::from(max) + 1);
+        let mut found = 0;
+        let mut excess = None;
+        for &index in indices {
+            let row = &self.rows[index];
+            if matches_predicate(row, predicate, progress)? {
+                found += 1;
+                if Some(found) == first_excess {
+                    excess = Some(row);
+                }
+            }
+        }
+        Ok((found, excess))
     }
 }
 
@@ -1387,18 +1371,27 @@ impl Doc<'_> {
             if role.mask & Role::TOOL == 0 {
                 continue;
             }
-            let Some(catalog) = catalog else {
-                return Err(Self::missing_function(node.term));
+            let catalog = match catalog {
+                Some(catalog)
+                    if self.has_type_id(nodes, node.id, FNO_FUNCTION, &mut progress)? =>
+                {
+                    catalog
+                }
+                _ => {
+                    return Err(self.missing_function(
+                        nodes,
+                        node,
+                        locations,
+                        governor,
+                        &mut progress,
+                    )?);
+                }
             };
-            if !self.has_type_id(nodes, node.id, FNO_FUNCTION, &mut progress)? {
-                return Err(Self::missing_function(node.term));
-            }
             let candidate =
                 self.build_tool(node, catalog, &lookup, &mut hints, locations, &mut storage)?;
             let name = self.required_property(nodes, node, "name", &mut progress)?;
             if scratch.record_name(&mut seen_names, lexical_str(&name.o), &mut progress)? {
-                let at =
-                    locations.statement(&name.s, &name.p, &name.o, &mut governor.borrow_mut())?;
+                let at = locations.row(name, &mut governor.borrow_mut())?;
                 return Err(LoadError::InvalidShape {
                     subject: show(node.term),
                     predicate: name.p.clone(),
@@ -1434,10 +1427,7 @@ impl Doc<'_> {
             storage.charge(1)?;
             if row.uses_mapping_alias() {
                 let definition = FNOM_MAPPING_NORMALIZATION;
-                let location = RdfLocation {
-                    subject: Some(Self::scoped_reference(&row.s, storage)?),
-                    ..RdfLocation::default()
-                };
+                let subject = storage.loss_term(&row.s)?;
                 storage.record_loss(
                     ledger,
                     LossEntry {
@@ -1445,9 +1435,11 @@ impl Doc<'_> {
                         from: definition.from,
                         to: definition.to,
                         note: definition.description,
-                        location: None,
+                        site: LossSite::Unspecified,
+                        subject: LossSubject::Absent,
+                        detail: Vec::new(),
                     },
-                    location,
+                    subject,
                     progress,
                 )?;
             }
@@ -1480,7 +1472,7 @@ impl Doc<'_> {
                         .map_err(stop)?
                         .is_eq()
                 {
-                    at = locations.statement(&row.s, &row.p, &row.o, &mut governor.borrow_mut())?;
+                    at = locations.row(row, &mut governor.borrow_mut())?;
                     break;
                 }
             }
@@ -1524,13 +1516,25 @@ impl Doc<'_> {
         Ok(())
     }
 
-    fn missing_function(node: &TermValue) -> LoadError {
-        LoadError::InvalidFnoBinding {
-            subject: show(node),
+    fn missing_function<V: DatasetView<Id = TermId>>(
+        &self,
+        nodes: &Nodes<'_>,
+        node: Node<'_>,
+        locations: &Locations<'_, V>,
+        governor: &Shared<'_>,
+        progress: &mut Work<'_, '_>,
+    ) -> Result<LoadError, LoadError> {
+        let at = self
+            .type_row(nodes, node.id, self.term("Tool"), progress)?
+            .map(|row| locations.row(row, &mut governor.borrow_mut()))
+            .transpose()?
+            .flatten();
+        Ok(LoadError::InvalidFnoBinding {
+            subject: show(node.term),
             predicate: Some(RDF_TYPE.to_owned()),
             detail: "a tool must be typed as an fno:Function".to_owned(),
-            at: None,
-        }
+            at,
+        })
     }
 
     fn first_property<'d>(
@@ -1556,6 +1560,16 @@ impl Doc<'_> {
         class: &str,
         progress: &mut Work<'_, '_>,
     ) -> Result<bool, LoadError> {
+        Ok(self.type_row(nodes, id, class, progress)?.is_some())
+    }
+
+    fn type_row<'d>(
+        &'d self,
+        nodes: &Nodes<'_>,
+        id: TermId,
+        class: &str,
+        progress: &mut Work<'_, '_>,
+    ) -> Result<Option<&'d Row>, LoadError> {
         for &index in nodes.rows(id) {
             let row = &self.rows[index];
             if matches_predicate(row, RDF_TYPE, progress)?
@@ -1564,10 +1578,10 @@ impl Doc<'_> {
                     .map_err(stop)?
                     .is_eq()
             {
-                return Ok(true);
+                return Ok(Some(row));
             }
         }
-        Ok(false)
+        Ok(None)
     }
 
     fn typed_value<'d>(
@@ -1652,16 +1666,12 @@ impl Doc<'_> {
         let name = self.retained_text(nodes, node.id, "name", storage, &mut progress)?;
         let description =
             self.retained_text(nodes, node.id, "description", storage, &mut progress)?;
-        let input_shape = storage.lexical(
-            &self
-                .required_property(nodes, node, "inputShape", &mut progress)?
-                .o,
-        )?;
-        let output_shape = storage.lexical(
-            &self
-                .required_property(nodes, node, "outputShape", &mut progress)?
-                .o,
-        )?;
+        let input_shape_row = self.required_property(nodes, node, "inputShape", &mut progress)?;
+        let input_shape = storage.lexical(&input_shape_row.o)?;
+        let input_shape_term = storage.loss_term(&input_shape_row.o)?;
+        let output_shape_row = self.required_property(nodes, node, "outputShape", &mut progress)?;
+        let output_shape = storage.lexical(&output_shape_row.o)?;
+        let output_shape_term = storage.loss_term(&output_shape_row.o)?;
         let parameter_constraints = self.retained_text(
             nodes,
             node.id,
@@ -1677,7 +1687,9 @@ impl Doc<'_> {
                 description,
                 annotations,
                 input_shape,
+                input_shape_term,
                 output_shape,
+                output_shape_term,
                 implementation,
                 parameters,
                 output,
@@ -1942,7 +1954,7 @@ impl Doc<'_> {
                     .map_err(stop)?
                     .is_eq()
             {
-                return locations.statement(&row.s, &row.p, &row.o, &mut governor.borrow_mut());
+                return locations.row(row, &mut governor.borrow_mut());
             }
         }
         Ok(None)
@@ -1959,12 +1971,7 @@ impl Doc<'_> {
     ) -> Result<Vec<ShapePath<'d>>, LoadError> {
         let shape = Node::object(reference);
         if !self.has_type_id(nodes, shape.id, SH_NODE_SHAPE, progress)? {
-            let at = locations.statement(
-                &reference.s,
-                &reference.p,
-                &reference.o,
-                &mut storage.governor.borrow_mut(),
-            )?;
+            let at = locations.row(reference, &mut storage.governor.borrow_mut())?;
             return Err(LoadError::InvalidShape {
                 subject: show(&reference.s),
                 predicate: reference.p.clone(),
@@ -1984,35 +1991,31 @@ impl Doc<'_> {
             for &index in nodes.rows(property.id) {
                 let candidate = &self.rows[index];
                 if matches_predicate(candidate, SH_PATH, progress)? {
-                    path = Some(candidate);
                     found += 1;
+                    // Keep the sole value or the first excess value as the count grows.
+                    if found <= 2 {
+                        path = Some(candidate);
+                    }
                 }
             }
-            let (Some(path), 1) = (path, found) else {
-                let at = locations.statement(
-                    &row.s,
-                    &row.p,
-                    &row.o,
-                    &mut storage.governor.borrow_mut(),
-                )?;
+            let Some(path) = path else {
+                let at = locations.row(row, &mut storage.governor.borrow_mut())?;
                 return Err(LoadError::InvalidShape {
                     subject: show(property.term),
                     predicate: SH_PATH.to_owned(),
                     at: at.map(Box::new),
-                    violation: if found == 0 {
-                        Violation::Missing
-                    } else {
-                        Violation::TooMany { found }
-                    },
+                    violation: Violation::Missing,
                 });
             };
-            let Some(iri) = iri_of(&path.o) else {
-                let at = locations.statement(
-                    property.term,
-                    SH_PATH,
-                    &path.o,
+            if found > 1 {
+                return Err(locations.invalid_shape_row(
+                    path,
+                    Violation::TooMany { found },
                     &mut storage.governor.borrow_mut(),
-                )?;
+                )?);
+            }
+            let Some(iri) = iri_of(&path.o) else {
+                let at = locations.row(path, &mut storage.governor.borrow_mut())?;
                 return Err(unsupported(
                     property.term,
                     SH_PATH,
@@ -2119,8 +2122,7 @@ impl Doc<'_> {
         if let Some(row) = none
             && (integer_to_string || string_to_integer)
         {
-            let at =
-                locations.statement(&row.s, &row.p, &row.o, &mut storage.governor.borrow_mut())?;
+            let at = locations.row(row, &mut storage.governor.borrow_mut())?;
             return Err(LoadError::InvalidHint {
                 subject: show(id),
                 predicate: coercion_predicate.to_owned(),
@@ -2141,6 +2143,7 @@ impl Doc<'_> {
         }
         Ok(Some(Hint {
             reifier: Self::scoped_reference(id, storage)?,
+            reifier_term: storage.loss_term(id)?,
             shape: storage.lexical(&reifier.s)?,
             max_edit_distance: self.typed_number(
                 nodes,
@@ -2208,7 +2211,7 @@ impl Doc<'_> {
             Err(error) => {
                 let at = match row {
                     Some(row) => locations
-                        .statement(&row.s, &row.p, &row.o, &mut storage.governor.borrow_mut())?
+                        .row(row, &mut storage.governor.borrow_mut())?
                         .map(Box::new),
                     None => None,
                 };
@@ -2222,14 +2225,31 @@ impl Doc<'_> {
                 });
             }
         };
-        let limit = OutputByteLimit::new(self.typed_number(
+        let limit = match OutputByteLimit::new(self.typed_number(
             nodes,
             node.id,
             "maxOutputBytes",
             &mut progress,
-        )?)
-        // INVARIANT: `validate_nodes` admitted a positive value.
-        .expect("validated positive byte limit");
+        )?) {
+            Ok(limit) => limit,
+            Err(OutputLimitError::ZeroLimit) => {
+                return Err(LoadError::InvalidShape {
+                    subject: show(node.term),
+                    predicate: "maxOutputBytes".to_owned(),
+                    violation: range("a positive integer that fits u64"),
+                    at: None,
+                });
+            }
+            Err(OutputLimitError::Resource(reason)) => return Err(stop(reason)),
+            Err(error @ OutputLimitError::Exceeded(_)) => {
+                return Err(LoadError::InvalidShape {
+                    subject: show(node.term),
+                    predicate: "maxOutputBytes".to_owned(),
+                    violation: Violation::Detail(error.to_string()),
+                    at: None,
+                });
+            }
+        };
         let loading = if self
             .typed_value(nodes, node.id, "loadingStrategy", &mut progress)?
             .map(lexical_str)

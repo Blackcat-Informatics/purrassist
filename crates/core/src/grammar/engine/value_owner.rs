@@ -71,7 +71,8 @@ impl Values {
             .ok_or_else(|| invalid_input("codec value has no table owner"))?
             .0;
         let index = u32::try_from(self.slots.len())
-            .map_err(|_| governor.stop_resource(Resource::ScratchBytes))?;
+            .ok()
+            .ok_or_else(|| governor.stop_resource(Resource::ScratchBytes))?;
         push_scratch(
             &mut self.slots,
             Slot {

@@ -770,10 +770,10 @@ impl Parser<'_> {
                 let Some(letter) = self.next()?.filter(char::is_ascii_alphabetic) else {
                     return self.fail("control escape requires an ASCII letter");
                 };
-                literal(
-                    char::from(u8::try_from(u32::from(letter)).expect("ASCII letter") % 32),
-                    self.governor,
-                )
+                let Ok(byte) = u8::try_from(u32::from(letter)) else {
+                    return self.fail("control escape requires an ASCII letter");
+                };
+                literal(char::from(byte % 32), self.governor)
             }
             Some(character) if identity_escape_allowed(character) => {
                 literal(character, self.governor)

@@ -191,7 +191,9 @@ impl<'a> FramedPrompt<'a> {
             byte_length(self.separator)?,
             byte_length(self.suffix)?,
             declarations_bytes,
-            u64::try_from(self.parts.len()).map_err(|_| PromptByteFailure::LengthOverflow)?,
+            u64::try_from(self.parts.len())
+                .ok()
+                .ok_or(PromptByteFailure::LengthOverflow)?,
         )?;
         if required_bytes > max_bytes {
             return Err(PromptByteFailure::ByteCeiling {
@@ -199,8 +201,9 @@ impl<'a> FramedPrompt<'a> {
                 max_bytes,
             });
         }
-        let capacity =
-            usize::try_from(required_bytes).map_err(|_| PromptByteFailure::LengthOverflow)?;
+        let capacity = usize::try_from(required_bytes)
+            .ok()
+            .ok_or(PromptByteFailure::LengthOverflow)?;
         // Every byte copied below is admitted before allocating or copying it.
         governor.charge(Resource::Work, required_bytes)?;
         let mut output = ScratchString::new(governor);
@@ -220,7 +223,9 @@ impl<'a> FramedPrompt<'a> {
 }
 
 fn byte_length(text: &str) -> Result<u64, PromptByteFailure> {
-    u64::try_from(text.len()).map_err(|_| PromptByteFailure::LengthOverflow)
+    u64::try_from(text.len())
+        .ok()
+        .ok_or(PromptByteFailure::LengthOverflow)
 }
 fn admit_text(text: &str, governor: &mut Governor) -> Result<(), PromptByteFailure> {
     governor.charge(Resource::Work, 1)?;

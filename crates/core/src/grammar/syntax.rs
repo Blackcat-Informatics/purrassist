@@ -298,11 +298,16 @@ impl Lexer<'_> {
                 governor.check()?;
                 self.pos += 1;
             }
-            let mut ident = ScratchString::new(governor);
             // The scan admits ASCII identifier bytes only.
-            ident.push_str(
-                core::str::from_utf8(&self.text[start..self.pos]).expect("ASCII identifier"),
-            )?;
+            let Ok(text) = core::str::from_utf8(&self.text[start..self.pos]) else {
+                return Err(syntax(
+                    start,
+                    format_args!("identifier is not valid UTF-8"),
+                    governor,
+                ));
+            };
+            let mut ident = ScratchString::new(governor);
+            ident.push_str(text)?;
             return Ok((Token::Ident(ident), start));
         }
         match byte {
@@ -377,14 +382,14 @@ impl Lexer<'_> {
                         governor,
                     )
                 })?;
-                let text = core::str::from_utf8(digits).map_err(|_| {
+                let text = core::str::from_utf8(digits).ok().ok_or_else(|| {
                     syntax(
                         at,
                         format_args!("\\x needs two hexadecimal digits"),
                         governor,
                     )
                 })?;
-                let value = u8::from_str_radix(text, 16).map_err(|_| {
+                let value = u8::from_str_radix(text, 16).ok().ok_or_else(|| {
                     syntax(
                         at,
                         format_args!("\\x needs two hexadecimal digits"),
@@ -482,7 +487,8 @@ impl Lexer<'_> {
             }
         }
         let text = core::str::from_utf8(source.as_slice())
-            .map_err(|_| syntax(start, format_args!("class is not UTF-8"), governor))?;
+            .ok()
+            .ok_or_else(|| syntax(start, format_args!("class is not UTF-8"), governor))?;
         let mut output = ScratchString::new(governor);
         output.push_str(text)?;
         Ok(output)
@@ -563,7 +569,7 @@ impl Parser<'_, '_> {
         }
         self.advance()?;
         let (id, id_at) = self.string()?;
-        let text = core::str::from_utf8(id.as_slice()).map_err(|_| {
+        let text = core::str::from_utf8(id.as_slice()).ok().ok_or_else(|| {
             syntax(
                 id_at,
                 format_args!("grammar id is not UTF-8"),

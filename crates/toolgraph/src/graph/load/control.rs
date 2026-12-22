@@ -27,7 +27,7 @@ use purrdf_rdf::{
     parse_dataset_controlled,
 };
 
-use super::{Reifier, stop, work};
+use super::{Reifier, Row, stop, work};
 use crate::graph::{LoadError, SourceExtent};
 
 /// The governor shared between the native parser's progress callback and the
@@ -79,7 +79,8 @@ impl Admission for Storage {
     fn resize(&mut self, live_bytes: usize) -> Result<(), StorageError> {
         let growing = live_bytes >= self.live;
         let delta = u64::try_from(live_bytes.abs_diff(self.live))
-            .map_err(|_| StorageError::SizeOverflow)?;
+            .ok()
+            .ok_or(StorageError::SizeOverflow)?;
         // The meter keeps an exhausted charge (it is sticky) and the governor
         // restores it; any other refusal is kept in the rejection.
         let result = if growing {
@@ -334,24 +335,26 @@ pub(super) fn default_reifier_extent<V: DatasetView<Id = TermId>>(
     })
 }
 
-/// Locate a native diagnostic's complete default-graph statement by RDF value.
-pub(super) fn default_row_extent<V: DatasetView<Id = TermId>>(
+/// Locate the written occurrence of the selected classified default-graph row.
+pub(super) fn classified_row_extent<V: DatasetView<Id = TermId>>(
     view: &V,
     source: &BorrowedSource<'_>,
-    subject: &TermValue,
-    predicate: &str,
-    object: &TermValue,
+    row: &Row,
     governor: &mut Governor,
 ) -> Result<Option<SourceExtent>, LoadError> {
-    default_row_extent_or_iri(
-        view,
-        source,
-        subject,
-        predicate,
-        Some(object),
-        None,
-        governor,
-    )
+    find_statement(source, governor, |statement, [s, p, o], graph, governor| {
+        if graph.is_some()
+            || source.statement_kind(statement) != Some(row.layer)
+            || term_id(source, s, governor)? != Some(row.subject_id)
+            || term_id(source, o, governor)? != Some(row.object_id)
+        {
+            return Ok(false);
+        }
+        let Some(predicate) = term_id(source, p, governor)? else {
+            return Ok(false);
+        };
+        matches_iri(view, predicate, &row.p, governor)
+    })
 }
 
 /// Locate a statement that may have an explicitly normalized asserted object.

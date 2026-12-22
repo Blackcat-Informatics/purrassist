@@ -191,8 +191,9 @@ fn identity(
         bytes: &[u8],
         governor: &mut Governor,
     ) -> Result<(), GrammarError> {
-        let length =
-            u64::try_from(bytes.len()).map_err(|_| governor.stop_resource(Resource::Work))?;
+        let length = u64::try_from(bytes.len())
+            .ok()
+            .ok_or_else(|| governor.stop_resource(Resource::Work))?;
         governor.charge(Resource::Work, length.saturating_add(8))?;
         hash.update(&length.to_be_bytes());
         hash.update(bytes);

@@ -207,6 +207,10 @@ pub(super) fn url_at(
         )
     }))
 }
+#[expect(
+    clippy::unwrap_in_result,
+    reason = "INVARIANT: the domain scan reads a character only while bytes remain; enforced by the `cursor + 1 < host.len()` loop condition and the `cursor < host.len() - 1` escape guard"
+)]
 fn url(source: &str) -> Option<(usize, String)> {
     let prefix = ["https://", "http://", "ftp://", "www."]
         .into_iter()

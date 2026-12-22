@@ -291,10 +291,11 @@ impl Reader<'_, '_> {
         {
             self.advance()?;
         }
+        let Ok(identifier) = core::str::from_utf8(&self.bytes[start..self.at]) else {
+            return self.fail();
+        };
         let mut text = ScratchString::new(self.governor);
-        text.push_str(
-            core::str::from_utf8(&self.bytes[start..self.at]).expect("ASCII identifier"),
-        )?;
+        text.push_str(identifier)?;
         Ok(text)
     }
     fn arguments(&mut self) -> Parsed<OwnedDocument> {
@@ -669,6 +670,10 @@ impl Reader<'_, '_> {
             Err(NumberParseError::Syntax(_)) => self.fail(),
         }
     }
+    #[expect(
+        clippy::unwrap_in_result,
+        reason = "INVARIANT: a value reduced modulo 10 fits u8; enforced by the `% 10` at each conversion"
+    )]
     fn radix_number(&mut self, radix: &[u8], base: u32, negative: bool) -> Parsed<ScratchString> {
         let mut text = ScratchString::new(self.governor);
         let mut digits = ScratchVec::new(self.governor);

@@ -382,6 +382,10 @@ impl ScratchPrinted {
         governor.check()?;
         Ok(())
     }
+    #[expect(
+        clippy::unwrap_in_result,
+        reason = "INVARIANT: the bytes are valid UTF-8; enforced by check_utf8 on the preceding line"
+    )]
     pub(crate) fn into_string(self, governor: &mut Governor) -> Result<String, PrintError> {
         self.check_utf8(governor)?;
         Ok(String::from_utf8(self.bytes.into_vec()).expect("validated canonical UTF-8 bytes"))
@@ -488,6 +492,10 @@ fn unsupported_governed(
         Err(reason) => ScratchPrintError::Resource(reason),
     }
 }
+#[expect(
+    clippy::unwrap_in_result,
+    reason = "INVARIANT: remaining[..valid] is valid UTF-8 because Utf8Error::valid_up_to reports the validated prefix length; enforced by the standard library's from_utf8 contract"
+)]
 fn lossy_text(bytes: &[u8], governor: &mut Governor) -> Result<ScratchString, ScratchPrintError> {
     // Cover decoder lookahead, prefix revalidation, copies, three-byte
     // replacements and loop control before any decoding or allocation.

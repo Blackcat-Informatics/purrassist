@@ -745,7 +745,8 @@ impl<'s> Gen<'s, '_> {
         for base_char in ['a', 'b', '0', '_'] {
             let mut text = ScratchString::new(self.governor);
             let minimum = usize::try_from(req.min_length)
-                .map_err(|_| self.governor.stop_resource(Resource::ScratchBytes))?;
+                .ok()
+                .ok_or_else(|| self.governor.stop_resource(Resource::ScratchBytes))?;
             text.reserve(minimum)?;
             for _ in 0..req.min_length {
                 reference::work(self.governor, 1)?;
@@ -1484,6 +1485,10 @@ fn valid_number(text: ScratchString, governor: &mut Governor) -> Result<OwnedDoc
     })
 }
 /// Keep the established integer-only +/-1 seed heuristic and its exact spelling.
+#[expect(
+    clippy::unwrap_in_result,
+    reason = "INVARIANT: the digit buffer holds only ASCII digits; enforced by the is_ascii_digit check on the input and the digit-only carry updates"
+)]
 fn step_integer(
     text: &str,
     delta: i8,

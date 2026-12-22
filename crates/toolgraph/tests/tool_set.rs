@@ -59,17 +59,17 @@ fn edited(from: &str, to: &str) -> String {
     source.replacen(from, to, 1)
 }
 
+// The fixture graph is a checked-in declaration; a load failure is a fixture defect,
+// so it is reported by panicking here rather than through the Result of `tool_set`.
+fn load(source: &str, vocabulary: &Vocabulary, governor: &mut Governor) -> ToolGraph {
+    ToolGraph::load(source.as_bytes(), "text/turtle", None, vocabulary, governor)
+        .expect("graph loads")
+}
+
 fn tool_set(source: &str) -> Result<ToolSet, ToolSetBridgeError> {
     let vocabulary = vocabulary();
     let mut governor = Governor::new(Budget::default());
-    let graph = ToolGraph::load(
-        source.as_bytes(),
-        "text/turtle",
-        None,
-        &vocabulary,
-        &mut governor,
-    )
-    .expect("graph loads");
+    let graph = load(source, &vocabulary, &mut governor);
     graph
         .tool_set(&vocabulary, &mut governor)
         .map(|(tools, _)| tools)

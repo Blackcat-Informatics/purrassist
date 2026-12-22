@@ -186,13 +186,16 @@ fn fragment(text: &str, uri: &str, governor: &mut Governor) -> Result<ScratchStr
         let byte = if input[offset] == b'%' {
             let pair = input.get(offset + 1..offset.saturating_add(3));
             let decoded = pair.and_then(|pair| {
-                Some(char::from(pair[0]).to_digit(16)? * 16 + char::from(pair[1]).to_digit(16)?)
+                u8::try_from(
+                    char::from(pair[0]).to_digit(16)? * 16 + char::from(pair[1]).to_digit(16)?,
+                )
+                .ok()
             });
             let Some(decoded) = decoded else {
                 return Err(invalid(uri, "invalid URI fragment", governor));
             };
             offset += 3;
-            u8::try_from(decoded).expect("two hexadecimal digits fit a byte")
+            decoded
         } else {
             let byte = input[offset];
             offset += 1;

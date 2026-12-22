@@ -14,7 +14,7 @@ the complete result, and returns evidence of what changed. A schema-valid guess
 is still a guess. Ambiguous alternatives remain visible. Use it as a
 [Rust crate, an MCP server, or a CLI](#one-engine-three-interfaces).
 
-**Version 0.1.0.** Published as `rust-v0.1.0`: the six crates are on
+**Version 0.2.0.** Published as `rust-v0.2.0`; 0.1.0 is also on
 crates.io, with [documentation on docs.rs](https://docs.rs/purrassist). Read the
 [changelog](CHANGELOG.md), the [implementation contract](docs/IMPLEMENTATION.md)
 for the accepted scope, and the [qualification record](docs/QUALIFICATION.md)
@@ -299,10 +299,12 @@ rustfmt. No commit-verification bypass is permitted.
 
 ```sh
 make check       # formatting, attribution/dependencies, lint, optimized tests, docs
+make test        # workspace regression tests and doctests
+make conformance # corpora, exhaustive oracles, scale tests, and tooling self-tests
 make syntax-oracles  # compare fixed syntax probes to independent compilers
 make benchmark  # recovery quality assertions and latency baseline
 make fuzz       # eleven coverage-guided targets and independent pattern/Markdown oracles
-make fuzz-hosted  # the CI and pre-tag fuzz gate (longer timeout for issue #11)
+make fuzz-hosted  # the CI and pre-tag fuzz gate
 make resources  # allocations, heap/RSS, latency, and uncached build cost
 make package    # Cargo verification and registered source/license archive audit
 make release-gate  # the one release gate, run on the release toolchain by pull requests and release qualification
@@ -312,9 +314,9 @@ Resource profiling is available with `make resources`; see [measurement scope an
 
 Coverage-guided campaigns for each of the eleven targets are available with
 `make fuzz TARGET=<target>` (for example `TARGET=json`); see
-[properties, replay, and qualification limits](docs/FUZZING.md). The issue #11 slow input is listed under
-[known limitations](docs/QUALIFICATION.md#known-limitations); `make fuzz-hosted`
-gives `tool-call-ref` a longer timeout. Every probe panic fails the campaign.
+[properties, replay, and qualification limits](docs/FUZZING.md). The historical slow input is recorded in that document;
+[known limitations](docs/QUALIFICATION.md#known-limitations) lists the one open limitation.
+Every probe panic fails the campaign.
 
 ## Conformance
 
@@ -338,8 +340,8 @@ cases (formats judged by their annotation results), 905 pass, and the 6 that
 do not are listed by group with reasons: content assertion (annotation-only by
 design) and a Draft 2019-09 cross-draft reference (not an implemented dialect).
 Unicode 17
-normalization contains 20,034 cases. These suites, regression tests, fixed helper
-transcripts, and bounded mutation probes run locally. Full release qualification
+normalization contains 20,034 cases. Run these corpora locally with
+`make conformance`. Full release qualification
 requires the exact-commit gates and registry acceptance described in the
 [qualification record](docs/QUALIFICATION.md).
 

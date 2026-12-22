@@ -325,7 +325,7 @@ pub(crate) fn snake_case(ident: &str) -> String {
 pub(crate) fn decode_string(literal: &str) -> Option<String> {
     if let Some(rest) = literal.strip_prefix('r') {
         let hashes = rest.bytes().take_while(|&byte| byte == b'#').count();
-        let body = rest[hashes..].strip_prefix('"')?;
+        let body = rest.get(hashes..)?.strip_prefix('"')?;
         let closing = format!("\"{}", "#".repeat(hashes));
         let body = body.strip_suffix(closing.as_str())?;
         return Some(body.to_owned());

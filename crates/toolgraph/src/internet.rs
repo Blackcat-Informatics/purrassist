@@ -315,8 +315,8 @@ impl InternetPorts {
         {
             return Err(invalid());
         }
-        let first = first.parse::<u16>().map_err(|_| invalid())?;
-        let last = last.parse::<u16>().map_err(|_| invalid())?;
+        let first = first.parse::<u16>().ok().ok_or_else(invalid)?;
+        let last = last.parse::<u16>().ok().ok_or_else(invalid)?;
         if first > last {
             return Err(InternetError::ReversedPorts {
                 source,
@@ -369,13 +369,13 @@ impl<'a> InternetScope<'a> {
         let (ip, prefix) = source
             .split_once('/')
             .map_or((source, None), |(ip, prefix)| (ip, Some(prefix)));
-        let address = ip.parse::<IpAddr>().map_err(|_| invalid())?;
+        let address = ip.parse::<IpAddr>().ok().ok_or_else(invalid)?;
         let width = if address.is_ipv4() { 32_u8 } else { 128 };
         let prefix = if let Some(prefix) = prefix {
             if prefix.is_empty() || !prefix.bytes().all(|byte| byte.is_ascii_digit()) {
                 return Err(invalid());
             }
-            prefix.parse::<u8>().map_err(|_| invalid())?
+            prefix.parse::<u8>().ok().ok_or_else(invalid)?
         } else {
             width
         };
@@ -391,7 +391,9 @@ impl<'a> InternetScope<'a> {
         let first = match address {
             IpAddr::V4(ip) => IpAddr::V4(Ipv4Addr::from(
                 (u32::from(ip)
-                    & u32::try_from(mask & u128::from(u32::MAX)).map_err(|_| invalid())?)
+                    & u32::try_from(mask & u128::from(u32::MAX))
+                        .ok()
+                        .ok_or_else(invalid)?)
                 .to_be_bytes(),
             )),
             IpAddr::V6(ip) => IpAddr::V6(Ipv6Addr::from(u128::from(ip) & mask)),
@@ -541,7 +543,7 @@ impl<'a> InternetRule<'a> {
                 access,
             });
         }
-        let rules = u64::try_from(required).map_err(|_| InternetError::Rules {
+        let rules = u64::try_from(required).ok().ok_or(InternetError::Rules {
             source: self.source,
             required,
             limit: limits.rules,
@@ -686,7 +688,8 @@ fn write_endpoint(
         let address = match first {
             IpAddr::V4(ip) => IpAddr::V4(Ipv4Addr::from(
                 u32::try_from(u128::from(u32::from(ip)) + u128::from(offset))
-                    .map_err(|_| fmt::Error)?,
+                    .ok()
+                    .ok_or(fmt::Error)?,
             )),
             IpAddr::V6(ip) => IpAddr::V6(Ipv6Addr::from(
                 u128::from(ip)

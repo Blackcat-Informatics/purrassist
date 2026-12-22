@@ -348,10 +348,12 @@ fn coordinate(input: &str) -> Result<(usize, usize), StopReason> {
     }
     let start = start
         .parse::<usize>()
-        .map_err(|_| invalid("invalid hunk start"))?;
+        .ok()
+        .ok_or_else(|| invalid("invalid hunk start"))?;
     let count = count
         .parse::<usize>()
-        .map_err(|_| invalid("invalid hunk count"))?;
+        .ok()
+        .ok_or_else(|| invalid("invalid hunk count"))?;
     Ok((
         if count == 0 {
             start

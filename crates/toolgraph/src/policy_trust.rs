@@ -510,7 +510,9 @@ fn admit(text: &str, g: &mut Governor) -> Result<(), PolicyTrustCause> {
     Ok(())
 }
 fn length(value: usize) -> Result<u64, PolicyTrustCause> {
-    u64::try_from(value).map_err(|_| PolicyTrustCause::LengthOverflow)
+    u64::try_from(value)
+        .ok()
+        .ok_or(PolicyTrustCause::LengthOverflow)
 }
 fn equal(left: &str, right: &str, g: &mut Governor) -> Result<bool, PolicyTrustCause> {
     g.charge(

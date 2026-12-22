@@ -533,6 +533,18 @@ mod tests {
         generate(&item, flavor)
     }
 
+    /// The text before byte offset `at`. Offsets come from `match_indices` on
+    /// ASCII words, so they always lie on a char boundary.
+    fn prefix(text: &str, at: usize) -> &str {
+        text.get(..at)
+            .expect("match offset lies on a char boundary")
+    }
+
+    /// The text from byte offset `from` on. Same boundary invariant as `prefix`.
+    fn suffix(text: &str, from: usize) -> &str {
+        text.get(from..).expect("match end lies on a char boundary")
+    }
+
     /// The generated text is a balanced token tree (the boundary's `FromStr`
     /// cannot fail on it).
     fn assert_balanced(text: &str) {
@@ -676,11 +688,11 @@ mod tests {
                 .text
                 .match_indices(word)
                 .filter(|(at, _)| {
-                    let before = output.text[..*at].chars().last();
-                    let after = output.text[at + word.len()..].chars().next();
+                    let before = prefix(&output.text, *at).chars().last();
+                    let after = suffix(&output.text, at + word.len()).chars().next();
                     !matches!(before, Some(c) if c.is_alphanumeric() || c == '_')
                         && !matches!(after, Some(c) if c.is_alphanumeric() || c == '_')
-                        && !output.text[..*at].ends_with("::")
+                        && !prefix(&output.text, *at).ends_with("::")
                 })
                 .count();
             if word != "Self" {
@@ -708,13 +720,13 @@ mod tests {
             let output = write(target, Flavor::Core, &source);
             for word in ["bool", "usize", "str"] {
                 for (at, _) in output.text.match_indices(word) {
-                    let before = output.text[..at].chars().last();
-                    let after = output.text[at + word.len()..].chars().next();
+                    let before = prefix(&output.text, at).chars().last();
+                    let after = suffix(&output.text, at + word.len()).chars().next();
                     let whole = !matches!(before, Some(c) if c.is_alphanumeric() || c == '_')
                         && !matches!(after, Some(c) if c.is_alphanumeric() || c == '_');
                     if whole {
                         assert!(
-                            output.text[..at].ends_with("::core::primitive::"),
+                            prefix(&output.text, at).ends_with("::core::primitive::"),
                             "bare `{word}` in {}",
                             output.text
                         );
@@ -884,7 +896,7 @@ mod tests {
                 for module in ["tool_call", "json"] {
                     for (at, _) in output.text.match_indices(&format!("::{module}::")) {
                         assert!(
-                            output.text[..at].ends_with("crate::reexports::pa"),
+                            prefix(&output.text, at).ends_with("crate::reexports::pa"),
                             "{module} at {at} in {}",
                             output.text
                         );

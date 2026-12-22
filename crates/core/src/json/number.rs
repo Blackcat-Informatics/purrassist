@@ -390,12 +390,11 @@ fn integer_scale(exponent: &str, trailing: usize, fraction: usize) -> Result<u12
     let magnitude = exponent
         .trim_start_matches(['+', '-'])
         .parse::<u128>()
-        .map_err(|_| {
-            if negative {
-                IntegerReading::Fractional
-            } else {
-                IntegerReading::OutOfRange
-            }
+        .ok()
+        .ok_or(if negative {
+            IntegerReading::Fractional
+        } else {
+            IntegerReading::OutOfRange
         })?;
     let trailing = trailing as u128;
     let fraction = fraction as u128;

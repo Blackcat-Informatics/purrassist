@@ -113,8 +113,8 @@ pub(super) fn complete(
 ) -> Result<Node, String> {
     let pending_text = super::field(args, "pending")?;
     let status = super::unsigned(args, "status")?;
-    let status =
-        u16::try_from(status).map_err(|_| "status must fit an HTTP status code".to_string())?;
+    let status = u16::try_from(status)
+        .map_err(|error| format!("status must fit an HTTP status code: {error}"))?;
     let body = super::field(args, "body")?;
     let mut governor = super::governor(helper_budget(), cancellation);
     let (provider, model, original, schema_text, max_output_tokens) =

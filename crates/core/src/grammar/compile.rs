@@ -337,8 +337,9 @@ impl Spellings {
     fn bytes(&self, governor: &mut Governor) -> Result<u64, GrammarError> {
         work_for(self.list.len(), 1, 1, governor)?;
         self.list.iter().try_fold(0_u64, |total, bytes| {
-            let length =
-                u64::try_from(bytes.len()).map_err(|_| governor.stop_resource(Resource::Work))?;
+            let length = u64::try_from(bytes.len())
+                .ok()
+                .ok_or_else(|| governor.stop_resource(Resource::Work))?;
             total
                 .checked_add(length)
                 .ok_or_else(|| governor.stop_resource(Resource::Work).into())
@@ -438,7 +439,9 @@ fn visit(depth: u64, governor: &mut Governor) -> Result<(), GrammarError> {
     Ok(())
 }
 fn symbol_index(index: usize, governor: &mut Governor) -> Result<u32, GrammarError> {
-    u32::try_from(index).map_err(|_| governor.stop_resource(Resource::ScratchBytes).into())
+    u32::try_from(index)
+        .ok()
+        .ok_or_else(|| governor.stop_resource(Resource::ScratchBytes).into())
 }
 fn work_for(
     length: usize,
@@ -1841,7 +1844,8 @@ fn program_bound(
         governor.charge(Resource::Work, 1)?;
         let amount = match inst {
             Inst::Lit { lit, .. } => u64::try_from(tables.literals[*lit as usize].bytes.len())
-                .map_err(|_| governor.stop_resource(Resource::Work))?
+                .ok()
+                .ok_or_else(|| governor.stop_resource(Resource::Work))?
                 .checked_add(tables.repairs[*lit as usize].trie_nodes(governor)?)
                 .and_then(|n| n.checked_add(tables.stray_nodes))
                 .ok_or_else(|| governor.stop_resource(Resource::Work))?,

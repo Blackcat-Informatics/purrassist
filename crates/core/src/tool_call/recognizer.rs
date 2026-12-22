@@ -739,7 +739,8 @@ impl Turn {
         governor: &mut Governor,
     ) -> Result<u32, StopReason> {
         let index = u32::try_from(self.nodes.len())
-            .map_err(|_| governor.stop_resource(Resource::ScratchBytes))?;
+            .ok()
+            .ok_or_else(|| governor.stop_resource(Resource::ScratchBytes))?;
         let parent = self.nodes[prev as usize];
         let (plain, depth, jump) = if let TurnKind::Pack(other) = kind {
             (self.common_plain(prev, other, governor)?, 0, 0)

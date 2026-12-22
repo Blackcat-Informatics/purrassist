@@ -23,6 +23,13 @@ use purrdf_core::{
 const NAMESPACE: &str = "https://example.org/toolgraph#";
 const TOOLS: &str = include_str!("../../../docs/tool-graph/TOOLS.md");
 
+/// The text a span covers; spans are byte ranges on UTF-8 boundaries of their source.
+fn span_text<R: std::slice::SliceIndex<str, Output = str>>(source: &str, span: R) -> &str {
+    source
+        .get(span)
+        .expect("span lies on UTF-8 boundaries of its source")
+}
+
 /// The caller-owned vocabulary of the worked example.
 fn vocabulary() -> Vocabulary {
     Vocabulary::new(
@@ -183,6 +190,46 @@ fn malformed_turtle_is_a_parse_error_with_its_position() {
     load(&worked()).expect("neighbouring valid input");
 }
 
+#[test]
+fn conflicting_network_selectors_locate_the_written_protocol() {
+    let socket = r#"pa:socketType "stream""#;
+    let before_access = r#"pa:socketType "stream" ; pa:access "connect""#;
+    let written = r#"pa:protocol "t\u0063p""#;
+    let source = edited(
+        before_access,
+        &format!(r#"{socket} ; {written} ; pa:access "connect""#),
+    );
+    let error = load(&source).expect_err("both network selectors are present");
+    let LoadError::InvalidExecutionProfile {
+        subject,
+        predicate,
+        violation: Violation::Exclusive,
+        at: Some(at),
+    } = error
+    else {
+        panic!("{error:?}");
+    };
+    assert_eq!(subject, format!("{EX}DatabaseNetwork"));
+    assert_eq!(predicate, format!("{NAMESPACE}protocol"));
+    assert_eq!(span_text(&source, at.start..at.end), written);
+
+    let neither = edited(before_access, r#"pa:access "connect""#);
+    assert!(matches!(
+        load(&neither).expect_err("neither network selector is present"),
+        LoadError::InvalidExecutionProfile {
+            violation: Violation::Exclusive,
+            at: None,
+            ..
+        }
+    ));
+    let protocol = edited(
+        before_access,
+        &format!(r#"{written} ; pa:access "connect""#),
+    );
+    load(&protocol).expect("protocol alone is valid");
+    load(&worked()).expect("socket type alone is valid");
+}
+
 // Rationale: an unbound term in the caller's namespace is out of vocabulary, whether
 // it is used as a predicate or a class; bound terms load.
 #[test]
@@ -207,8 +254,14 @@ fn a_term_the_vocabulary_does_not_bind_is_refused_with_subject_and_predicate() {
     // The occurrence is the predicate and object as written in the source, even
     // though the subject was inherited from an earlier `;`-separated clause.
     let at = at.expect("the governed parse retains the statement");
-    assert_eq!(&source[at.start..at.end], "pa:titel \"Customer orders\"");
-    assert_eq!(source[..at.start].matches('\n').count() as u64 + 1, at.line);
+    assert_eq!(
+        span_text(&source, at.start..at.end),
+        "pa:titel \"Customer orders\""
+    );
+    assert_eq!(
+        span_text(&source, ..at.start).matches('\n').count() as u64 + 1,
+        at.line
+    );
     let class = load(&edited(
         "ex:customerClaim a pa:Hint",
         "ex:customerClaim a pa:Hunt",
@@ -237,7 +290,7 @@ fn an_unbound_term_inside_a_reifier_locates_the_rejected_binding() {
     assert_eq!(subject, format!("{EX}pathClaim"));
     assert_eq!(predicate, "http://www.w3.org/ns/shacl#path");
     assert_eq!(term, format!("{NAMESPACE}Unbound"));
-    assert_eq!(&source[at.start..at.end], statement);
+    assert_eq!(span_text(&source, at.start..at.end), statement);
 }
 
 // A refused value or misplaced predicate identifies a written statement.
@@ -268,7 +321,7 @@ fn a_violated_vocabulary_shape_names_the_node_and_predicate() {
     else {
         panic!("{range:?}")
     };
-    assert_eq!(&source[at.start..at.end], written);
+    assert_eq!(span_text(&source, at.start..at.end), written);
 
     let written = r#"pa:alias "misplaced""#;
     let source = format!("{}\nex:QueryContext {written} .\n", worked());
@@ -281,7 +334,7 @@ fn a_violated_vocabulary_shape_names_the_node_and_predicate() {
     else {
         panic!("{domain:?}")
     };
-    assert_eq!(&source[at.start..at.end], written);
+    assert_eq!(span_text(&source, at.start..at.end), written);
     load(&worked()).expect("neighbouring valid input");
 }
 
@@ -331,7 +384,7 @@ fn refused_mapping_alias_types_locate_the_authored_statement() {
             panic!("{error:?}");
         };
         assert_eq!(predicate, "http://www.w3.org/1999/02/22-rdf-syntax-ns#type");
-        assert_eq!(&source[at.start..at.end], alias);
+        assert_eq!(span_text(&source, at.start..at.end), alias);
         assert!(detail.contains(expected), "{detail}");
     }
 }
@@ -369,7 +422,7 @@ fn an_fno_view_statement_refusal_locates_the_exact_row() {
         };
         assert_eq!(subject, format!("{EX}query_customer_orders"));
         assert_eq!(predicate.as_deref(), Some(predicate_iri.as_str()));
-        assert_eq!(&source[at.start..at.end], written);
+        assert_eq!(span_text(&source, at.start..at.end), written);
     }
     load(&worked()).expect("neighbouring valid input");
 }
@@ -394,7 +447,7 @@ fn an_empty_returns_list_is_located_at_its_written_clause() {
         predicate.as_deref(),
         Some("https://w3id.org/function/ontology#returns")
     );
-    assert_eq!(&source[at.start..at.end], written);
+    assert_eq!(span_text(&source, at.start..at.end), written);
     load(&worked()).expect("neighbouring valid input");
 }
 
@@ -430,7 +483,7 @@ fn a_conflicting_coercion_hint_points_to_the_written_none() {
     assert_eq!(subject, format!("{EX}limitClaim"));
     assert_eq!(predicate, format!("{NAMESPACE}typeCoercion"));
     assert_eq!(expected, "none alone, or conversions without none");
-    assert_eq!(&source[at.start..at.end], written);
+    assert_eq!(span_text(&source, at.start..at.end), written);
     load(&worked()).expect("a conversion alone is valid");
 }
 
@@ -466,7 +519,7 @@ fn an_incomplete_parameter_hint_is_refused_at_the_hint() {
     else {
         panic!("{wrong_kind:?}")
     };
-    assert_eq!(&source[at.start..at.end], written);
+    assert_eq!(span_text(&source, at.start..at.end), written);
     // A reifier that annotates no parameter path is not silently ignored either.
     let binding = "<< ex:pathShape sh:path ex:text ~ ex:pathClaim >>";
     let source = edited(
@@ -482,7 +535,7 @@ fn an_incomplete_parameter_hint_is_refused_at_the_hint() {
     else {
         panic!("{error:?}");
     };
-    assert_eq!(&source[at.start..at.end], binding);
+    assert_eq!(span_text(&source, at.start..at.end), binding);
     load(&worked()).expect("neighbouring valid input");
 }
 
@@ -506,7 +559,7 @@ fn competing_reifiers_for_one_parameter_path_name_the_second_binding() {
                 at: Some(at),
             } if subject == &format!("{EX}secondPathClaim")
                 && predicate == "http://www.w3.org/ns/shacl#path"
-                && &source[at.start..at.end] == binding
+                && span_text(&source, at.start..at.end) == binding
         ),
         "{error:?}"
     );
@@ -531,22 +584,34 @@ fn an_invalid_execution_profile_is_refused() {
     assert_eq!(subject, format!("{EX}DatabaseProfile"));
     assert_eq!(predicate, format!("{NAMESPACE}confinementMode"));
     assert!(matches!(violation, Violation::OutOfRange { .. }));
-    assert_eq!(&source[at.start..at.end], written);
+    assert_eq!(span_text(&source, at.start..at.end), written);
 
-    // Multiplicity is reported before checking either value's kind.
-    let duplicate = load(&edited(
+    // Earlier interning of the description makes the native order differ
+    // from the order of the three confinement mode statements.
+    let written = "pa:confinementMode 42";
+    let excess = edited(
         r#"pa:confinementMode "change_hat""#,
-        r#"pa:confinementMode 42, "change_hat""#,
-    ))
-    .expect_err("a single-valued field has two values");
-    assert!(matches!(
-        duplicate,
-        LoadError::InvalidExecutionProfile {
-            violation: Violation::TooMany { found: 2 },
-            at: None,
-            ..
-        }
-    ));
+        &format!(r#"{written} ; pa:confinementMode "change_hat" ; pa:confinementMode "unknown""#),
+    )
+    .replace(
+        r#"pa:description "Query customer orders.""#,
+        r#"pa:description "change_hat""#,
+    );
+    let duplicate = load(&excess).expect_err("a single-valued field has three values");
+    assert!(
+        matches!(
+            &duplicate,
+            LoadError::InvalidExecutionProfile {
+                subject,
+                predicate,
+            violation: Violation::TooMany { found: 3 },
+                at: Some(at),
+            } if subject == &format!("{EX}DatabaseProfile")
+                && predicate == &format!("{NAMESPACE}confinementMode")
+                && span_text(&excess, at.start..at.end) == written
+        ),
+        "{duplicate:?}"
+    );
 
     let written = "pa:deny false";
     let source = edited(
@@ -562,7 +627,7 @@ fn an_invalid_execution_profile_is_refused() {
     else {
         panic!("{allowed_mount:?}")
     };
-    assert_eq!(&source[at.start..at.end], written);
+    assert_eq!(span_text(&source, at.start..at.end), written);
     let cycle = load(&edited(
         "pa:egressAllowed true ;",
         "pa:egressAllowed true ; pa:subprofile ex:DatabaseProfile ;",
@@ -612,7 +677,7 @@ fn file_permission_refusals_locate_the_written_property() {
         };
         assert_eq!(subject, format!("{EX}WorkspaceFile"));
         assert_eq!(predicate, format!("{NAMESPACE}filePermissions"));
-        assert_eq!(&source[at.start..at.end], written);
+        assert_eq!(span_text(&source, at.start..at.end), written);
         assert_eq!(violation, expected);
     }
 
@@ -669,7 +734,10 @@ fn a_statement_no_view_owns_is_refused_not_skipped() {
     );
     // The occurrence is the exact statement text, on the line the stray was appended.
     let at = at.expect("the governed parse retains the statement");
-    assert_eq!(&stray[at.start..at.end], "<urn:stray-p> <urn:stray-o>");
+    assert_eq!(
+        span_text(&stray, at.start..at.end),
+        "<urn:stray-p> <urn:stray-o>"
+    );
     assert_eq!(
         (at.line, at.column),
         (worked().matches('\n').count() as u64 + 2, 13)
@@ -697,7 +765,7 @@ fn an_unowned_row_locates_its_scoped_blank_node() {
     };
     assert_eq!(subject, "_:shape");
     assert_eq!(Some(at.start), source.rfind(clause));
-    assert_eq!(&source[at.start..at.end], clause);
+    assert_eq!(span_text(&source, at.start..at.end), clause);
 }
 
 // Rationale: a vocabulary statement on a node with no concrete role (a bare shape, or
@@ -770,7 +838,7 @@ fn output_projection_outside_the_field_mask_subset_is_refused() {
     assert_eq!(subject, format!("{EX}QueryContext"));
     assert_eq!(predicate, format!("{NAMESPACE}outputProjectionJq"));
     assert_eq!(projection, ".orders | length");
-    assert_eq!(&source[at.start..at.end], written);
+    assert_eq!(span_text(&source, at.start..at.end), written);
     load(&edited(
         "pa:outputProjectionJq \".orders\"",
         "pa:outputProjectionJq \".orders[]?\"",
@@ -801,9 +869,10 @@ fn a_projection_refusal_locates_the_correct_scoped_blank_context() {
     };
     assert_eq!(subject, "_:context");
     assert_eq!(found, scope);
-    assert_eq!(&source[at.start..at.end], written);
+    assert_eq!(span_text(&source, at.start..at.end), written);
     assert!(
-        source[..at.start].contains(r#"_:context a pa:Context ; pa:outputProjectionJq ".orders""#)
+        span_text(&source, ..at.start)
+            .contains(r#"_:context a pa:Context ; pa:outputProjectionJq ".orders""#)
     );
 }
 
@@ -908,7 +977,7 @@ fn a_graph_releases_typed_storage_after_drop_or_late_refusal() {
             at: Some(at),
         }) if subject == format!("{EX}query_customer_orders")
             && predicate == format!("{NAMESPACE}name")
-            && &duplicate[at.start..at.end] == written
+            && span_text(&duplicate, at.start..at.end) == written
     ));
     assert_eq!(meter.live(), baseline);
     meter.release(baseline).unwrap();
@@ -981,7 +1050,7 @@ fn vocabulary_checks_literal_datatypes_nested_terms_and_reifier_ids() {
         } else {
             assert_eq!(subject, format!("{EX}customerIdShape"));
         }
-        assert_eq!(&source[at.start..at.end], written);
+        assert_eq!(span_text(&source, at.start..at.end), written);
         let external = format!("ex:{unbound}");
         let replacement = if unbound == "UnboundReifier" {
             "ex:pathClaim"
@@ -1175,7 +1244,7 @@ fn an_empty_named_graph_is_refused_not_dropped() {
         (subject.as_str(), predicate.as_str(), construct),
         ("urn:empty-graph", "-", Construct::NamedGraph)
     );
-    assert_eq!(&source[at.start..at.end], "<urn:empty-graph>");
+    assert_eq!(span_text(&source, at.start..at.end), "<urn:empty-graph>");
 }
 
 /// Check the source occurrence and return its typed construct diagnostic.
@@ -1190,7 +1259,7 @@ fn unsupported_construct(source: &str, written: &str) -> (String, String, Constr
     else {
         panic!("{error:?}");
     };
-    assert_eq!(&source[at.start..at.end], written);
+    assert_eq!(span_text(source, at.start..at.end), written);
     (subject, predicate, construct)
 }
 
@@ -1231,7 +1300,7 @@ fn a_statement_in_a_named_graph_is_refused_as_a_named_graph() {
             Construct::NamedGraph
         )
     );
-    assert_eq!(&source[at.start..at.end], "a rdfs:Class");
+    assert_eq!(span_text(&source, at.start..at.end), "a rdfs:Class");
     assert_eq!(at.start, source.rfind("a rdfs:Class").unwrap());
 }
 
@@ -1258,7 +1327,7 @@ fn a_named_graph_reifier_refusal_points_to_its_source_occurrence() {
     };
     assert_eq!(subject, "https://example.org/tools/scopedReifier");
     assert_eq!(predicate, "-");
-    assert_eq!(&source[at.start..at.end], statement);
+    assert_eq!(span_text(&source, at.start..at.end), statement);
     assert_eq!(at.start, source.rfind(statement).unwrap());
 }
 
@@ -1291,7 +1360,7 @@ fn a_named_graph_annotation_refusal_points_to_the_annotation() {
     assert_eq!(subject, "https://example.org/tools/scopedReifier");
     assert_eq!(Some(predicate.as_str()), vocabulary.term("maxEditDistance"));
     let spelling = "pa:maxEditDistance 0";
-    assert_eq!(&source[at.start..at.end], spelling);
+    assert_eq!(span_text(&source, at.start..at.end), spelling);
     assert_eq!(at.start, source.rfind(spelling).unwrap());
 }
 
@@ -1374,6 +1443,37 @@ fn a_function_without_a_tool_is_refused_as_a_function_without_a_tool() {
 }
 
 #[test]
+fn a_tool_without_a_function_is_located_at_its_written_type() {
+    let source = worked();
+    load(&source).expect("neighbouring valid input");
+    let written = "a pa:Tool";
+    let source = format!(
+        "{source}\nex:orphanTool a pa:Node ; {written} ;\n\
+         pa:name \"orphan_tool\" ; pa:description \"An orphan tool.\" ;\n\
+         pa:inputShape ex:EditInput ; pa:outputShape ex:EditOutput ;\n\
+         pa:executionProfile ex:FileProfile ; pa:contextManagement ex:EditContext ;\n\
+         pa:parameterConstraints \"\" ."
+    );
+    let error = load(&source).expect_err("a declared tool requires a function type");
+    let LoadError::InvalidFnoBinding {
+        subject,
+        predicate,
+        detail,
+        at: Some(at),
+    } = error
+    else {
+        panic!("{error:?}");
+    };
+    assert_eq!(subject, format!("{EX}orphanTool"));
+    assert_eq!(
+        predicate.as_deref(),
+        Some("http://www.w3.org/1999/02/22-rdf-syntax-ns#type")
+    );
+    assert_eq!(detail, "a tool must be typed as an fno:Function");
+    assert_eq!(span_text(&source, at.start..at.end), written);
+}
+
+#[test]
 fn callable_mapping_selection_requires_exactly_one_mapping_per_tool() {
     let source = worked();
     let mapping = source
@@ -1419,7 +1519,7 @@ fn callable_mapping_selection_requires_exactly_one_mapping_per_tool() {
             detail,
             format!("a tool needs exactly one fno:Mapping, found {count}")
         );
-        let written = at.map(|at| &turtle[at.start..at.end]);
+        let written = at.map(|at| span_text(&turtle, at.start..at.end));
         if count == 0 {
             assert_eq!(predicate, None);
             assert_eq!(written, None);
@@ -1460,7 +1560,7 @@ fn two_property_shapes_for_the_same_callable_path_are_refused() {
             at: Some(at),
         } if subject == format!("{EX}QueryInput")
             && predicate == "http://www.w3.org/ns/shacl#property"
-            && &source[at.start..at.end] == written
+            && span_text(&source, at.start..at.end) == written
     ));
 }
 
@@ -1484,7 +1584,7 @@ fn unbound_callable_paths_point_to_the_written_property_reference() {
                     at: Some(at),
                 } if subject == &format!("{EX}{shape}")
                     && predicate == "http://www.w3.org/ns/shacl#property"
-                    && &source[at.start..at.end] == written
+                    && span_text(&source, at.start..at.end) == written
             ),
             "{error:?}"
         );
@@ -1495,14 +1595,16 @@ fn unbound_callable_paths_point_to_the_written_property_reference() {
 #[test]
 fn a_property_shape_requires_exactly_one_path_value() {
     let original = "sh:path ex:customer_id ;";
-    for (replacement, expected) in [
-        ("", Violation::Missing),
+    let first_excess = "sh:path <https://example.org/tools/extra\\u0050ath>";
+    let excess_paths = format!("{original} {first_excess} ; sh:path ex:anotherPath ;");
+    for (replacement, expected, written) in [
+        ("", Violation::Missing, "sh:property ex:customerIdShape"),
         (
-            "sh:path ex:customer_id, ex:limit, ex:path ;",
+            excess_paths.as_str(),
             Violation::TooMany { found: 3 },
+            first_excess,
         ),
     ] {
-        let written = "sh:property ex:customerIdShape";
         let source = edited(original, replacement).replace(
             "sh:property ex:customerIdShape, ex:limitShape",
             "sh:property ex:customerIdShape ; sh:property ex:limitShape",
@@ -1515,7 +1617,7 @@ fn a_property_shape_requires_exactly_one_path_value() {
                     if subject == &format!("{EX}customerIdShape")
                         && predicate == "http://www.w3.org/ns/shacl#path"
                         && violation == &expected
-                        && &source[at.start..at.end] == written
+                        && span_text(&source, at.start..at.end) == written
             ),
             "{error:?}"
         );
@@ -1539,7 +1641,7 @@ fn unresolved_shapes_point_to_the_written_tool_reference() {
                     at: Some(at),
                 } if subject == &format!("{EX}query_customer_orders")
                     && refused == &format!("{NAMESPACE}{predicate}")
-                    && source[at.start..at.end] == written
+                    && span_text(&source, at.start..at.end) == written
             ),
             "{error:?}"
         );
@@ -1575,7 +1677,7 @@ fn invalid_subtool_targets_point_to_the_written_edge() {
                     if subject == &format!("{EX}query_customer_orders")
                         && predicate == &format!("{NAMESPACE}subtool")
                         && violation == &expected
-                        && &source[at.start..at.end] == expected_extent
+                        && span_text(&source, at.start..at.end) == expected_extent
             ),
             "{error:?}"
         );
