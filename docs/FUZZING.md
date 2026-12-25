@@ -13,7 +13,7 @@ asserts the target's invariants, and completes its protocol (`ok` or
 `invalid-utf8`, optionally followed by newline-delimited JSON differential
 records) or panics.
 
-Run with Rust `nightly-2026-09-14` and its bundled `llvm-tools` component
+Run with Rust `nightly-2026-12-21` and its bundled `llvm-tools` component
 (`rustup component add llvm-tools`). `scripts/fuzz.py` resolves `llvm-cov`
 and `llvm-profdata` via `rustc --print sysroot`, not a separately installed
 system package: the bundled component is always built from the exact LLVM

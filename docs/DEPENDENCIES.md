@@ -223,7 +223,7 @@ first-party code calling public, documented `Win32` APIs.
 Coverage-guided and differential qualification (`scripts/fuzz.py --target
 <json|markdown|schema|pattern|unified|fuzzy|matching|patch>`, see
 `docs/FUZZING.md`) uses the `llvm-tools` rustup component's `llvm-cov` and
-`llvm-profdata` (LLVM 23.1.1, resolved via `rustc --print sysroot` so they
+`llvm-profdata` (LLVM 23.1.8, resolved via `rustc --print sysroot` so they
 are always built from the exact LLVM revision the active `rustc` itself
 uses) with the Rust compiler's matching coverage runtime. Only the
 qualification example for the target under test is instrumented. LLVM's

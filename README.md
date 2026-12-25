@@ -294,7 +294,7 @@ describes each tool, its arguments, and its example; the
 
 ## Develop and verify
 
-Rust edition 2024, MSRV 1.98. Development uses nightly Rust with Clippy and
+Rust edition 2024, MSRV 1.101. Development uses nightly Rust with Clippy and
 rustfmt. No commit-verification bypass is permitted.
 
 ```sh

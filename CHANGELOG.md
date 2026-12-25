@@ -9,6 +9,10 @@ crates share one version.
 
 ## [Unreleased]
 
+### Changed
+
+- The minimum supported Rust version is 1.101.
+
 ## [0.2.0] - 2026-11-27
 
 All six crates (`purrassist-core`, `purrassist-derive`, `purrassist-syntax`,
