@@ -16,12 +16,12 @@ jobs:
         os: [ubuntu-24.04, macos-15]
     runs-on: ${{ matrix.os }}
     env:
-      RUSTUP_TOOLCHAIN: nightly-2026-09-14
+      RUSTUP_TOOLCHAIN: nightly-2026-12-21
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - run: rustup toolchain install nightly-2026-09-14 --profile minimal --component clippy,rustfmt,llvm-tools
+      - run: rustup toolchain install nightly-2026-12-21 --profile minimal --component clippy,rustfmt,llvm-tools
       - run: make check
       # This performance-only change promises exact parity with its pinned
       # predecessor; later capability changes have different contracts.
@@ -65,7 +65,7 @@ jobs:
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet
           df -h /
       - run: rustup toolchain install 1.101.0 --profile minimal --component clippy,rustfmt
-      - run: rustup toolchain install nightly-2026-09-14 --profile minimal --component llvm-tools
+      - run: rustup toolchain install nightly-2026-12-21 --profile minimal --component llvm-tools
       - run: make release-gate
   windows-engines:
     runs-on: windows-2025
@@ -86,12 +86,12 @@ jobs:
     # Corpora, exhaustive oracles, scale runs, and tooling self-tests.
     runs-on: ubuntu-24.04
     env:
-      RUSTUP_TOOLCHAIN: nightly-2026-09-14
+      RUSTUP_TOOLCHAIN: nightly-2026-12-21
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - run: rustup toolchain install nightly-2026-09-14 --profile minimal
+      - run: rustup toolchain install nightly-2026-12-21 --profile minimal
       - run: make conformance
   fuzz:
     # Coverage-guided and differential fuzzing, with the corpus-feedback
@@ -99,7 +99,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
-      RUSTUP_TOOLCHAIN: nightly-2026-09-14
+      RUSTUP_TOOLCHAIN: nightly-2026-12-21
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -107,7 +107,7 @@ jobs:
       # llvm-tools provides the llvm-cov/llvm-profdata build of this exact
       # nightly's own LLVM revision, which scripts/fuzz.py resolves via
       # `rustc --print sysroot` (see vendor/tooling.json's llvm-coverage entry).
-      - run: rustup toolchain install nightly-2026-09-14 --profile minimal --component llvm-tools
+      - run: rustup toolchain install nightly-2026-12-21 --profile minimal --component llvm-tools
       # The pattern target's differential oracle runs Node, and scripts/fuzz.py
       # requires the version pinned in vendor/tooling.json.
       - name: Install pinned Node for the pattern differential oracle

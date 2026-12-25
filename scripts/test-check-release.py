@@ -403,7 +403,7 @@ class ReleaseGateIdentity(ScratchTree):
         self.fails('release-qualification.yml must define a `package` job')
 
     def test_a_missing_nightly_install_fails(self):
-        self.edit(VERIFY, f'      - run: {INSTALL} nightly-2026-09-14 --profile minimal --component llvm-tools\n'
+        self.edit(VERIFY, f'      - run: {INSTALL} nightly-2026-12-21 --profile minimal --component llvm-tools\n'
                   '      - run: make release-gate', '      - run: make release-gate')
         self.fails('job must install one nightly toolchain with --component llvm-tools')
 
@@ -441,8 +441,8 @@ class GateAllowlist(ScratchTree):
         self.fails('job env must be exactly RUSTUP_TOOLCHAIN, found []')
 
     def test_nightly_env_in_both_jobs_fails(self):
-        self.both('RUSTUP_TOOLCHAIN: 1.101.0', 'RUSTUP_TOOLCHAIN: nightly-2026-09-14')
-        self.fails('RUSTUP_TOOLCHAIN must be the stable release toolchain, not nightly-2026-09-14')
+        self.both('RUSTUP_TOOLCHAIN: 1.101.0', 'RUSTUP_TOOLCHAIN: nightly-2026-12-21')
+        self.fails('RUSTUP_TOOLCHAIN must be the stable release toolchain, not nightly-2026-12-21')
 
     def test_env_differing_from_the_stable_install_fails(self):
         for name, job in GATES:
@@ -592,7 +592,7 @@ class GateAllowlist(ScratchTree):
 
     def test_swapped_install_order_passes(self):
         stable = f'      - run: {INSTALL} 1.101.0 --profile minimal --component clippy,rustfmt\n'
-        nightly = f'      - run: {INSTALL} nightly-2026-09-14 --profile minimal --component llvm-tools\n'
+        nightly = f'      - run: {INSTALL} nightly-2026-12-21 --profile minimal --component llvm-tools\n'
         self.edit_job(VERIFY, 'release-gate', stable + nightly, nightly + stable)
         self.passes()
 
@@ -669,12 +669,12 @@ class ToolchainPins(ScratchTree):
         self.fails('does not match Cargo.toml rust-version 1.102')
 
     def test_a_nightly_drift_in_one_verify_job_fails(self):
-        self.edit(VERIFY, 'RUSTUP_TOOLCHAIN: nightly-2026-09-14', 'RUSTUP_TOOLCHAIN: nightly-2026-09-15')
-        self.fails('does not match rust-toolchain.toml channel nightly-2026-09-14')
+        self.edit(VERIFY, 'RUSTUP_TOOLCHAIN: nightly-2026-12-21', 'RUSTUP_TOOLCHAIN: nightly-2026-12-22')
+        self.fails('does not match rust-toolchain.toml channel nightly-2026-12-21')
 
     def test_a_channel_change_fails(self):
-        self.edit('rust-toolchain.toml', 'nightly-2026-09-14', 'nightly-2026-09-15')
-        self.fails('does not match rust-toolchain.toml channel nightly-2026-09-15')
+        self.edit('rust-toolchain.toml', 'nightly-2026-12-21', 'nightly-2026-12-22')
+        self.fails('does not match rust-toolchain.toml channel nightly-2026-12-22')
 
     def pins(self, command):
         return [name for _, name in CR.toolchain_pins(f'      - run: {command}\n')]

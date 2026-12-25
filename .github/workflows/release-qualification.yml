@@ -36,7 +36,7 @@ jobs:
       - name: Install pinned coverage-feedback toolchain
         # The workspace gate remains stable; the isolated coverage probe
         # uses its registered nightly compiler and matching LLVM tools.
-        run: rustup toolchain install nightly-2026-09-14 --profile minimal --component llvm-tools
+        run: rustup toolchain install nightly-2026-12-21 --profile minimal --component llvm-tools
       - name: Verify release set and version
         shell: bash
         run: |

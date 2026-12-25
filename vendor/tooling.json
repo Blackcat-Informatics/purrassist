@@ -106,10 +106,10 @@
   },
   {
     "name": "llvm-coverage",
-    "version": "23.1.1",
+    "version": "23.1.8",
     "license": "Apache-2.0 WITH LLVM-exception",
-    "source": "https://github.com/llvm/llvm-project/tree/llvmorg-23.1.1",
-    "scope": "The `llvm-tools` rustup component's llvm-cov and llvm-profdata (installed alongside the pinned nightly toolchain: `rustup component add llvm-tools`) and rustc's own coverage runtime, used only for `scripts/fuzz.py`'s instrumented qualification binaries. No Cargo dependency or production instrumentation. Resolved via `rustc --print sysroot` so the tool's LLVM revision is always exactly the one `rustc` itself was built from, rather than a separately installed system package that could drift out of sync; `scripts/fuzz.py` still verifies both against this pin. The upstream license text is unchanged from llvmorg-22.1.8 (same digest, verified directly against the llvmorg-23.1.1 tag).",
+    "source": "https://github.com/llvm/llvm-project/tree/llvmorg-23.1.8",
+    "scope": "The `llvm-tools` rustup component's llvm-cov and llvm-profdata (installed alongside the pinned nightly toolchain: `rustup component add llvm-tools`) and rustc's own coverage runtime, used only for `scripts/fuzz.py`'s instrumented qualification binaries. No Cargo dependency or production instrumentation. Resolved via `rustc --print sysroot` so the tool's LLVM revision is always exactly the one `rustc` itself was built from, rather than a separately installed system package that could drift out of sync; `scripts/fuzz.py` still verifies both against this pin. The upstream license text is unchanged from llvmorg-22.1.8 (same digest, verified directly against the llvmorg-23.1.8 tag).",
     "notices": {
       "vendor/licenses/llvm-22.1.8/LICENSE": "3340babe8ac7bc6ae294d93aa01c310a250d43d5b760e5c12954882d4e5c83c7"
     },

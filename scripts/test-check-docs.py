@@ -1366,7 +1366,7 @@ class ReleaseToolchain(Case):
 
     def test_ambiguous_workflow_pins_fail(self):
         tree = self.tree()
-        tree.replace(self.WORKFLOW, 'rustup toolchain install nightly-2026-09-14',
+        tree.replace(self.WORKFLOW, 'rustup toolchain install nightly-2026-12-21',
                      'rustup toolchain install 1.97.0', count=0)
         self.assertFails(tree.errors(), self.RULE, 'expected exactly one stable toolchain pin')
 
