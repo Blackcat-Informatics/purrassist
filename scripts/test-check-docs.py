@@ -1329,10 +1329,10 @@ class ReleaseToolchain(Case):
 
     def test_a_workflow_pin_bump_without_the_docs_fails(self):
         tree = self.tree()
-        tree.replace(self.WORKFLOW, '1.98.0', '1.98.1', count=0)
+        tree.replace(self.WORKFLOW, '1.101.0', '1.101.1', count=0)
         errors = tree.errors()
-        self.assertFails(errors, self.RULE, 'docs/RELEASE.md', 'names toolchain 1.98.0', 'pins 1.98.1')
-        self.assertFails(errors, self.RULE, 'docs/QUALIFICATION.md', 'names toolchain 1.98.0')
+        self.assertFails(errors, self.RULE, 'docs/RELEASE.md', 'names toolchain 1.101.0', 'pins 1.101.1')
+        self.assertFails(errors, self.RULE, 'docs/QUALIFICATION.md', 'names toolchain 1.101.0')
 
     def test_a_stale_env_assignment_in_the_readme_fails(self):
         tree = self.tree()
@@ -1341,7 +1341,7 @@ class ReleaseToolchain(Case):
 
     def test_a_stale_patch_form_mention_fails(self):
         tree = self.tree()
-        tree.replace('docs/RELEASE.md', 'stable Rust 1.98.0 with Clippy', 'stable Rust 1.97.0 with Clippy')
+        tree.replace('docs/RELEASE.md', 'stable Rust 1.101.0 with Clippy', 'stable Rust 1.97.0 with Clippy')
         self.assertFails(tree.errors(), self.RULE, 'docs/RELEASE.md', 'names toolchain 1.97.0')
 
     def test_the_publication_record_is_ignored(self):

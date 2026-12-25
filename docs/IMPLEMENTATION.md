@@ -1015,7 +1015,7 @@ family logo's `cat-head-core` and palette, replacing its service object with a
 repaired-structure emblem. First-party licensing is MIT OR Apache-2.0 OR
 MulanPSL-2.0. Preserve third-party source attribution and license boundaries.
 
-Rust edition 2024, stable MSRV 1.98, nightly development analysis, stable release
+Rust edition 2024, stable MSRV 1.101, nightly development analysis, stable release
 builds. Workspace version 0.2.0; release tags `rust-v*`. Publish in dependency
 order with trusted publishing after registry setup. Verify actual downloadable
 packages and CLI/MCP behavior before declaring completion.

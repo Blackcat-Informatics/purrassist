@@ -290,7 +290,7 @@ make conformance
 make syntax-oracles
 make fuzz-hosted
 make package
-RUSTUP_TOOLCHAIN=1.98.0 make release-gate
+RUSTUP_TOOLCHAIN=1.101.0 make release-gate
 ```
 
 The last command reproduces release qualification locally: it runs the same
@@ -298,8 +298,8 @@ The last command reproduces release qualification locally: it runs the same
 and the `Verify` workflow's `release-gate` job run.
 
 The `Verify` workflow additionally runs native Linux/macOS gates, the
-`release-gate` job (`make release-gate` on the release toolchain, Rust 1.98.0,
-which is also the MSRV 1.98 build-and-test evidence), Windows engines/files/CLI,
+`release-gate` job (`make release-gate` on the release toolchain, Rust 1.101.0,
+which is also the MSRV 1.101 build-and-test evidence), Windows engines/files/CLI,
 and Linux qualification. Exact commit and run
 evidence is recorded in issue #1 and the PR; a green run applies to its commit
 only. The trusted-publishing workflow is separate from qualification and uses

@@ -384,7 +384,7 @@ class ReleaseGateIdentity(ScratchTree):
     def test_a_release_gate_env_difference_fails(self):
         text = (self.root / VERIFY).read_text(encoding='utf-8')
         job = text.index('\n  release-gate:\n')
-        marker = 'RUSTUP_TOOLCHAIN: 1.98.0\n'
+        marker = 'RUSTUP_TOOLCHAIN: 1.101.0\n'
         at = text.index(marker, job) + len(marker)
         (self.root / VERIFY).write_text(text[:at] + '      RUSTFLAGS: -D warnings\n' + text[at:], encoding='utf-8')
         self.fails('must equal release qualification')
@@ -394,8 +394,8 @@ class ReleaseGateIdentity(ScratchTree):
         self.fails('job must install one stable toolchain with --component clippy,rustfmt')
 
     def test_a_different_stable_install_in_the_pr_job_fails(self):
-        self.edit(VERIFY, f'{INSTALL} 1.98.0 --profile minimal --component clippy,rustfmt\n',
-                  f'{INSTALL} 1.98.1 --profile minimal --component clippy,rustfmt\n')
+        self.edit(VERIFY, f'{INSTALL} 1.101.0 --profile minimal --component clippy,rustfmt\n',
+                  f'{INSTALL} 1.101.1 --profile minimal --component clippy,rustfmt\n')
         self.fails('the release-gate job must install the same toolchains as release')
 
     def test_a_missing_release_package_job_fails(self):
@@ -436,23 +436,23 @@ class GateAllowlist(ScratchTree):
 
     # Env
     def test_env_removed_from_both_jobs_fails(self):
-        self.both('    env:\n      RUSTUP_TOOLCHAIN: 1.98.0\n', '')
+        self.both('    env:\n      RUSTUP_TOOLCHAIN: 1.101.0\n', '')
         self.fails('job must set `env`')
         self.fails('job env must be exactly RUSTUP_TOOLCHAIN, found []')
 
     def test_nightly_env_in_both_jobs_fails(self):
-        self.both('RUSTUP_TOOLCHAIN: 1.98.0', 'RUSTUP_TOOLCHAIN: nightly-2026-09-14')
+        self.both('RUSTUP_TOOLCHAIN: 1.101.0', 'RUSTUP_TOOLCHAIN: nightly-2026-09-14')
         self.fails('RUSTUP_TOOLCHAIN must be the stable release toolchain, not nightly-2026-09-14')
 
     def test_env_differing_from_the_stable_install_fails(self):
         for name, job in GATES:
             with self.subTest(job=job):
                 self.setUp()
-                self.edit_job(name, job, 'RUSTUP_TOOLCHAIN: 1.98.0', 'RUSTUP_TOOLCHAIN: 1.98.1')
-                self.fails('RUSTUP_TOOLCHAIN 1.98.1 must equal its stable install 1.98.0')
+                self.edit_job(name, job, 'RUSTUP_TOOLCHAIN: 1.101.0', 'RUSTUP_TOOLCHAIN: 1.101.1')
+                self.fails('RUSTUP_TOOLCHAIN 1.101.1 must equal its stable install 1.101.0')
 
     def test_job_level_rustflags_in_both_jobs_fails(self):
-        self.both('RUSTUP_TOOLCHAIN: 1.98.0\n', 'RUSTUP_TOOLCHAIN: 1.98.0\n      RUSTFLAGS: --cap-lints=warn\n')
+        self.both('RUSTUP_TOOLCHAIN: 1.101.0\n', 'RUSTUP_TOOLCHAIN: 1.101.0\n      RUSTFLAGS: --cap-lints=warn\n')
         self.fails("job env must be exactly RUSTUP_TOOLCHAIN, found ['RUSTFLAGS', 'RUSTUP_TOOLCHAIN']")
 
     def test_step_level_env_fails(self):
@@ -583,15 +583,15 @@ class GateAllowlist(ScratchTree):
         self.passes()
 
     def test_a_quoted_env_value_passes(self):
-        self.both('RUSTUP_TOOLCHAIN: 1.98.0', 'RUSTUP_TOOLCHAIN: "1.98.0"')
+        self.both('RUSTUP_TOOLCHAIN: 1.101.0', 'RUSTUP_TOOLCHAIN: "1.101.0"')
         self.passes()
 
     def test_a_trailing_comment_on_the_env_value_passes(self):
-        self.both('RUSTUP_TOOLCHAIN: 1.98.0', 'RUSTUP_TOOLCHAIN: 1.98.0 # the release toolchain')
+        self.both('RUSTUP_TOOLCHAIN: 1.101.0', 'RUSTUP_TOOLCHAIN: 1.101.0 # the release toolchain')
         self.passes()
 
     def test_swapped_install_order_passes(self):
-        stable = f'      - run: {INSTALL} 1.98.0 --profile minimal --component clippy,rustfmt\n'
+        stable = f'      - run: {INSTALL} 1.101.0 --profile minimal --component clippy,rustfmt\n'
         nightly = f'      - run: {INSTALL} nightly-2026-09-14 --profile minimal --component llvm-tools\n'
         self.edit_job(VERIFY, 'release-gate', stable + nightly, nightly + stable)
         self.passes()
@@ -613,7 +613,7 @@ class GateAllowlist(ScratchTree):
 
     def test_a_makefile_that_sets_the_toolchain_fails(self):
         self.edit('Makefile', 'MAKEFLAGS += --no-print-directory\n',
-                  'MAKEFLAGS += --no-print-directory\nexport RUSTUP_TOOLCHAIN := 1.98.0\n')
+                  'MAKEFLAGS += --no-print-directory\nexport RUSTUP_TOOLCHAIN := 1.101.0\n')
         self.fails('must not set, export or unexport RUSTUP_TOOLCHAIN')
 
     def test_an_ignore_target_fails(self):
@@ -644,8 +644,8 @@ class ToolchainPins(ScratchTree):
 
     def test_publish_install_without_components_still_matches(self):
         text = PUBLISH.read_text(encoding='utf-8')
-        self.assertIn(f'{INSTALL} 1.98.0 --profile minimal\n', text)
-        self.assertEqual([name for _, name in CR.toolchain_pins(text)], ['1.98.0', '1.98.0'])
+        self.assertIn(f'{INSTALL} 1.101.0 --profile minimal\n', text)
+        self.assertEqual([name for _, name in CR.toolchain_pins(text)], ['1.101.0', '1.101.0'])
         CR.validate_toolchain_pins(self.root)
 
     def test_pins_ignore_profile_and_components(self):
@@ -653,20 +653,20 @@ class ToolchainPins(ScratchTree):
                          [(1, 'nightly-x')])
 
     def test_an_install_line_bumped_alone_fails(self):
-        self.edit(VERIFY, f'{INSTALL} 1.98.0', f'{INSTALL} 1.98.1')
+        self.edit(VERIFY, f'{INSTALL} 1.101.0', f'{INSTALL} 1.101.1')
         self.fails('stable toolchain pins differ')
 
     def test_an_env_bumped_alone_fails(self):
-        self.edit(RELEASE, 'RUSTUP_TOOLCHAIN: 1.98.0', 'RUSTUP_TOOLCHAIN: 1.98.1')
+        self.edit(RELEASE, 'RUSTUP_TOOLCHAIN: 1.101.0', 'RUSTUP_TOOLCHAIN: 1.101.1')
         self.fails('stable toolchain pins differ')
 
     def test_a_publish_only_bump_fails(self):
-        self.edit(PUBLISH_FILE, '1.98.0', '1.98.1', count=2)
+        self.edit(PUBLISH_FILE, '1.101.0', '1.101.1', count=2)
         self.fails('stable toolchain pins differ')
 
     def test_a_rust_version_mismatch_fails(self):
-        self.edit('Cargo.toml', 'rust-version = "1.98"', 'rust-version = "1.99"')
-        self.fails('does not match Cargo.toml rust-version 1.99')
+        self.edit('Cargo.toml', 'rust-version = "1.101"', 'rust-version = "1.102"')
+        self.fails('does not match Cargo.toml rust-version 1.102')
 
     def test_a_nightly_drift_in_one_verify_job_fails(self):
         self.edit(VERIFY, 'RUSTUP_TOOLCHAIN: nightly-2026-09-14', 'RUSTUP_TOOLCHAIN: nightly-2026-09-15')
@@ -683,15 +683,15 @@ class ToolchainPins(ScratchTree):
         self.append(f'.github/workflows/{name}', f'      - run: {command}\n')
 
     def test_flags_before_the_name_pass(self):
-        self.assertEqual(self.pins(f'{INSTALL} --profile minimal --component clippy,rustfmt 1.98.0'), ['1.98.0'])
-        self.assertEqual(self.pins(f'{INSTALL} -t aarch64-unknown-linux-gnu --no-self-update --profile=minimal 1.98.0'),
-                         ['1.98.0'])
-        self.add_step(f'{INSTALL} --profile minimal 1.98.0')
+        self.assertEqual(self.pins(f'{INSTALL} --profile minimal --component clippy,rustfmt 1.101.0'), ['1.101.0'])
+        self.assertEqual(self.pins(f'{INSTALL} -t aarch64-unknown-linux-gnu --no-self-update --profile=minimal 1.101.0'),
+                         ['1.101.0'])
+        self.add_step(f'{INSTALL} --profile minimal 1.101.0')
         CR.validate_toolchain_pins(self.root)
 
     def test_a_line_continuation_passes(self):
-        text = f'      - run: {INSTALL} \\\n          --profile minimal \\\n          --component clippy \\\n          1.98.0\n'
-        self.assertEqual(CR.toolchain_pins(text), [(1, '1.98.0')])
+        text = f'      - run: {INSTALL} \\\n          --profile minimal \\\n          --component clippy \\\n          1.101.0\n'
+        self.assertEqual(CR.toolchain_pins(text), [(1, '1.101.0')])
         self.append(VERIFY, text)
         CR.validate_toolchain_pins(self.root)
 
@@ -700,7 +700,7 @@ class ToolchainPins(ScratchTree):
         self.fails('stable toolchain pins differ')
 
     def test_every_positional_is_a_pin(self):
-        self.assertEqual(self.pins(f'{INSTALL} --profile minimal 1.98.0 1.97.0'), ['1.98.0', '1.97.0'])
+        self.assertEqual(self.pins(f'{INSTALL} --profile minimal 1.101.0 1.97.0'), ['1.101.0', '1.97.0'])
 
     def test_other_installers_are_never_pins(self):
         self.assertEqual(self.pins('sudo apt-get install --yes libarchive-tools'), [])
@@ -745,7 +745,7 @@ class ToolchainPins(ScratchTree):
         self.fails("toolchain pin 'stable' must be nightly-YYYY-MM-DD or X.Y.Z")
 
     def test_a_non_literal_env_pin_fails(self):
-        self.edit(VERIFY, 'RUSTUP_TOOLCHAIN: 1.98.0', 'RUSTUP_TOOLCHAIN: ${{ matrix.rust }}')
+        self.edit(VERIFY, 'RUSTUP_TOOLCHAIN: 1.101.0', 'RUSTUP_TOOLCHAIN: ${{ matrix.rust }}')
         self.fails('toolchain pins must be literal')
 
 

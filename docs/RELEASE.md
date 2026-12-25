@@ -143,14 +143,14 @@ repository or its CI configuration at any point.
 ## Qualification workflow (release-qualification.yml)
 
 `release-qualification.yml` runs on pushes of `rust-v*` tags and on manual
-dispatch. Its single `package` job (90-minute allowance, Rust 1.98.0) runs these
+dispatch. Its single `package` job (90-minute allowance, Rust 1.101.0) runs these
 steps in order:
 
 1. `Prepare runner storage`: on the hosted Ubuntu runner, report disk space,
    remove the unused preinstalled Android and .NET bundles, and report space
    again. The checker pins this exact command and its position after checkout
    in both gate jobs. Build artifacts, caches and toolchains remain available.
-2. `Install release toolchain`: stable Rust 1.98.0 with Clippy and rustfmt.
+2. `Install release toolchain`: stable Rust 1.101.0 with Clippy and rustfmt.
 3. `Install pinned coverage-feedback toolchain`: the registered nightly
    compiler and its LLVM tools, used only by the isolated coverage probe.
 4. `Verify release set and version`: `scripts/check-release.py --tag` on a tag
@@ -170,7 +170,7 @@ same two toolchains and environment on every pull request, so a lint or test
 that fails only on the release toolchain fails before the tag, not at it. The
 job is not yet a required status check on `main`, so a red run does not by
 itself block a merge; making it required is a repository-owner setting.
-Reproduce it locally with `RUSTUP_TOOLCHAIN=1.98.0 make release-gate`.
+Reproduce it locally with `RUSTUP_TOOLCHAIN=1.101.0 make release-gate`.
 
 `make package` packages all six crates with Cargo verification enabled and
 audits the archives and license notices. Every package attempt also runs the

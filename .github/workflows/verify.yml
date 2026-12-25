@@ -52,7 +52,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
-      RUSTUP_TOOLCHAIN: 1.98.0
+      RUSTUP_TOOLCHAIN: 1.101.0
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -64,19 +64,19 @@ jobs:
           df -h /
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet
           df -h /
-      - run: rustup toolchain install 1.98.0 --profile minimal --component clippy,rustfmt
+      - run: rustup toolchain install 1.101.0 --profile minimal --component clippy,rustfmt
       - run: rustup toolchain install nightly-2026-09-14 --profile minimal --component llvm-tools
       - run: make release-gate
   windows-engines:
     runs-on: windows-2025
     env:
-      RUSTUP_TOOLCHAIN: 1.98.0
+      RUSTUP_TOOLCHAIN: 1.101.0
       RUSTFLAGS: -D warnings
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - run: rustup toolchain install 1.98.0 --profile minimal
+      - run: rustup toolchain install 1.101.0 --profile minimal
       - run: cargo test -p purrassist-core -p purrassist-syntax --locked --no-fail-fast
       - run: cargo test -p purrassist-derive -p purrassist --locked
       - run: cargo test -p purrassist-host -p purrassist-cli --locked
