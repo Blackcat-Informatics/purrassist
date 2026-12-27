@@ -14,6 +14,9 @@ you to sign, follow the link on the pull request and sign in with GitHub.
 Your signature covers contributions to Blackcat-Informatics repositories
 whose contribution guides refer to this agreement when you submit your work.
 
+Contributors are responsible for the provenance and licensing of everything they
+submit, regardless of the tools, methods or assistance used in its creation.
+
 ## Development
 
 Read `.goals`, `AGENTS.md`, and `docs/IMPLEMENTATION.md`. Work in Rust, preserve
