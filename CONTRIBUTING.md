@@ -2,6 +2,20 @@
 <!-- SPDX-License-Identifier: MIT OR Apache-2.0 OR MulanPSL-2.0 -->
 # Contributing
 
+## Contributor License Agreement
+
+Contributions are subject to the Blackcat Informatics® Inc.
+[Individual Contributor License Agreement v2.0](https://gist.github.com/paudley/9dc0e45e79ad668b4c74b6c55a93e710).
+
+Every pull request into `main` must pass CLA Assistant’s `license/cla` check.
+This includes documentation changes and small fixes. If CLA Assistant asks
+you to sign, follow the link on the pull request and sign in with GitHub.
+
+Your signature covers contributions to Blackcat-Informatics repositories
+whose contribution guides refer to this agreement when you submit your work.
+
+## Development
+
 Read `.goals`, `AGENTS.md`, and `docs/IMPLEMENTATION.md`. Work in Rust, preserve
 unrelated changes, and keep implemented capabilities distinct from plans.
 
