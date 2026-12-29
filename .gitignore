@@ -4,6 +4,8 @@
 **/target
 /.purrassist
 /.cache
+/.agents/skills/raf-discovery/
+/.claude/skills/raf-discovery/
 __pycache__/
 *.pyc
 

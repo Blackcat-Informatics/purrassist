@@ -318,6 +318,24 @@ Coverage-guided campaigns for each of the eleven targets are available with
 [known limitations](docs/QUALIFICATION.md#known-limitations) lists the one open limitation.
 Every probe panic fails the campaign.
 
+### Dependency guidance
+
+For trusted setup on Linux, use RAF Census 0.12.0 from the workspace root.
+The [skill policy](raf-skills.ttl) installs the discovery guide for both
+clients. The generated Markdown stays local. Verification runs independently
+of this setup.
+
+```sh
+cargo fetch --locked
+cargo raf-census discovery-skills --cache "${CARGO_HOME:-$HOME/.cargo}/registry/cache"
+cargo raf-census discovery-skills --cache "${CARGO_HOME:-$HOME/.cargo}/registry/cache" --sync
+```
+
+When the lockfile changes, compare the inventory with the policy. Review
+each new or changed guide and its references before approving its digest.
+Repeat the sync to confirm that the files are current, then reload the
+client's skill inventory.
+
 ## Conformance
 
 JSON Schema validation implements two dialects, selected by `$schema`: Draft
